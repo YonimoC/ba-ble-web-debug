@@ -1,0 +1,3027 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --text-sub: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #dc2626;
+      --err-bg: #fee2e2;
+      --term-bg: #0d1117;
+      --term-fg: #e6edf3;
+      --term-border: #30363d;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      --radius: 10px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 1800px;
+      margin: 0 auto;
+    }
+
+    /* Environment warning banner */
+    .env-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--warn-bg);
+      color: #78350f;
+      border-bottom: 1px solid #fde68a;
+      font-size: 12.5px;
+    }
+    .env-banner.hidden { display: none; }
+    .env-banner button {
+      border: 1px solid #d97706;
+      background: #fffbeb;
+      color: #92400e;
+      border-radius: 6px;
+      padding: 3px 10px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Top Header */
+    .top-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow);
+      z-index: 20;
+    }
+    .hdr-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--text);
+      margin-right: 4px;
+    }
+    .brand-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .field-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-sub);
+      font-size: 13px;
+    }
+    .input, .select {
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 9px;
+      min-height: 34px;
+      outline: none;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    .input-sm { width: 82px; font-family: var(--mono); }
+    .chk-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 12px;
+      min-height: 34px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-alt); border-color: #94a3b8; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-danger {
+      background: #fff5f5;
+      border-color: #fca5a5;
+      color: var(--err);
+    }
+    .btn-danger:hover:not(:disabled) { background: var(--err-bg); }
+    .btn-warn {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: var(--warn);
+    }
+    .btn-warn:hover:not(:disabled) { background: var(--warn-bg); }
+    .btn-sm { min-height: 30px; padding: 4px 10px; font-size: 12.5px; }
+
+    .status-pill {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .status-pill.connecting { background: var(--warn-bg); color: var(--warn); }
+    .status-pill.connected { background: var(--ok-bg); color: var(--ok); }
+
+    .hdr-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    /* Main Split Workbench */
+    .workbench {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(420px, 48%) minmax(420px, 52%);
+      gap: 12px;
+      padding: 12px;
+    }
+
+    .left-panel, .right-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 10px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .tab-bar::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      border: 1px solid transparent;
+      border-bottom: none;
+      background: transparent;
+      color: var(--text-sub);
+      padding: 8px 12px;
+      border-radius: 8px 8px 0 0;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+      position: relative;
+      top: 1px;
+    }
+    .tab-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.6); }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      border-color: var(--border);
+      border-bottom: 2px solid var(--surface);
+    }
+    .tab-btn.mobile-only { display: none; }
+    .unread-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+      margin-left: 5px;
+      vertical-align: middle;
+    }
+    .unread-dot.hidden { display: none; }
+
+    .tab-content-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .tab-pane { display: none; flex-direction: column; gap: 12px; }
+    .tab-pane.active { display: flex; }
+
+    /* Cards */
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      padding: 12px;
+    }
+    .card-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .card-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: #1e293b;
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px 14px;
+    }
+    .kv-item {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+      padding: 2px 0;
+    }
+    .kv-item.full {
+      grid-column: 1 / -1;
+      justify-content: flex-start;
+    }
+    .kv-k {
+      color: var(--text-muted);
+      font-size: 12.5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .kv-v {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--text);
+      text-align: right;
+      word-break: break-word;
+    }
+    .kv-item.full .kv-v { text-align: left; }
+
+    .val-ok { color: var(--ok) !important; font-weight: 700; }
+    .val-warn { color: var(--warn) !important; font-weight: 700; }
+    .val-err { color: var(--err) !important; font-weight: 700; }
+    .val-muted { color: var(--text-muted) !important; }
+
+    /* Control sections */
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 8px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    .ctrl-group:first-of-type { padding-top: 0; }
+    .ctrl-group:last-of-type { border-bottom: none; padding-bottom: 0; }
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .btn-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .btn-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .range-wrap input[type="range"] { flex: 1; min-width: 100px; accent-color: var(--primary); }
+    .num-sm { width: 64px; text-align: center; font-family: var(--mono); }
+
+    /* Progress bars */
+    .prog-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .prog-label { width: 54px; font-size: 12.5px; color: var(--text-sub); flex-shrink: 0; }
+    .prog-track {
+      flex: 1;
+      height: 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+    .prog-fill.ok { background: #16a34a; }
+    .prog-fill.warn { background: #d97706; }
+    .prog-val {
+      width: 68px;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      flex-shrink: 0;
+    }
+
+    /* Decoder Table */
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-alt);
+      color: var(--text-sub);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    td.mono { font-family: var(--mono); white-space: nowrap; }
+
+    /* FOTA dropzone */
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--primary); background: var(--primary-soft); }
+    .note-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    /* Right Console Panel */
+    .console-toolbar {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .console-screen {
+      flex: 1;
+      min-height: 220px;
+      background: var(--term-bg);
+      color: var(--term-fg);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      padding: 10px 12px;
+      overflow: auto;
+      white-space: pre;
+    }
+    .log-line { display: block; }
+    .log-ts { color: #6e7681; }
+    .tag-echo { color: #58a6ff; font-weight: 700; }
+    .tag-ok { color: #3fb950; }
+    .tag-warn { color: #d29922; }
+    .tag-error { color: #f85149; }
+    .tag-sys { color: #79c0ff; }
+    .tag-log { color: #d0d7de; }
+
+    .console-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .chip-btn {
+      padding: 4px 2px;
+      min-height: 28px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .cli-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cli-prefix {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+    .cli-input {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--mono);
+    }
+    .cli-bytes {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      width: 56px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .cli-bytes.over { color: var(--err); font-weight: 700; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface);
+      border-radius: 12px;
+      max-width: 560px;
+      width: 100%;
+      max-height: 85dvh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+      overflow: hidden;
+    }
+    .modal-hdr {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+    }
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .modal-ftr {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .check-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .check-badge {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .badge-PASS { background: var(--ok-bg); color: var(--ok); }
+    .badge-WARN { background: var(--warn-bg); color: var(--warn); }
+    .badge-FAIL { background: var(--err-bg); color: var(--err); }
+    .badge-UNKNOWN { background: #e2e8f0; color: #475569; }
+
+    /* Responsive Mobile / Tablet Breakpoints */
+    @media (max-width: 1023px) {
+      .app-shell { height: auto; min-height: 100dvh; }
+      .workbench {
+        grid-template-columns: 1fr;
+        padding: 8px;
+        gap: 8px;
+      }
+      .left-panel { min-height: calc(100dvh - 150px); }
+      .right-panel { display: none; }
+      .right-panel.mobile-active {
+        display: flex;
+        min-height: calc(100dvh - 150px);
+      }
+      .left-panel.mobile-hidden .tab-content-wrap { display: none; }
+      .left-panel.mobile-hidden {
+        min-height: 0;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+      .tab-btn.mobile-only { display: inline-flex; align-items: center; }
+      .btn, .input, .select { min-height: 38px; }
+      .hdr-divider { display: none; }
+      .chip-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .console-screen { min-height: 320px; max-height: 55dvh; white-space: pre-wrap; word-break: break-all; }
+    }
+
+    @media (max-width: 560px) {
+      .kv-grid { grid-template-columns: 1fr; }
+      .btn-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .btn-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .status-pill { width: 100%; text-align: center; margin-left: 0; }
+      .tab-content-wrap { padding: 10px; }
+      .top-header { padding: 8px 10px; }
+      .cli-footer-pad { padding-bottom: env(safe-area-inset-bottom); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="envBanner" class="env-banner hidden">
+      <span id="envBannerText"></span>
+      <button id="envBannerClose" type="button">知道了</button>
+    </div>
+
+    <header class="top-header">
+      <div class="hdr-row">
+        <div class="brand">
+          <span>BA PowerBank MV1.0</span>
+          <span class="brand-tag">Web BLE 0xFF30 / 0xFF12</span>
+        </div>
+
+        <label class="field-inline">
+          <span>前缀</span>
+          <input id="prefixInput" class="input input-sm" type="text" value="BA-" />
+        </label>
+
+        <label class="chk-label">
+          <input id="showAllChk" type="checkbox" />
+          <span>全部设备</span>
+        </label>
+
+        <button id="connectBtn" class="btn btn-primary" type="button">连接设备</button>
+        <button id="demoBtn" class="btn" type="button">模拟设备</button>
+
+        <span id="connBadge" class="status-pill">未连接</span>
+      </div>
+
+      <div class="hdr-row">
+        <label class="chk-label">
+          <input id="writeRspChk" type="checkbox" />
+          <span>Write WithRsp</span>
+        </label>
+
+        <span class="hdr-divider"></span>
+
+        <button id="refreshAllBtn" class="btn btn-sm" type="button">全量刷新</button>
+
+        <label class="chk-label">
+          <input id="pollChk" type="checkbox" />
+          <span>自动轮询</span>
+        </label>
+        <select id="pollIntervalSel" class="select" style="min-height:30px;padding:3px 6px;">
+          <option value="2000" selected>2s</option>
+          <option value="5000">5s</option>
+          <option value="10000">10s</option>
+        </select>
+
+        <button id="quietBtn" class="btn btn-sm" type="button">安静模式</button>
+        <button id="selfCheckBtn" class="btn btn-sm" type="button">硬件自检</button>
+      </div>
+    </header>
+
+    <main class="workbench">
+      <!-- Left Dashboard + Mobile Tab Switcher -->
+      <section id="leftPanel" class="left-panel">
+        <nav class="tab-bar" id="tabBar">
+          <button class="tab-btn active" data-tab="overview" type="button">总览 &amp; 控制</button>
+          <button class="tab-btn" data-tab="power" type="button">BMS / ADC / Pogo</button>
+          <button class="tab-btn" data-tab="nfc" type="button">NFC &amp; 租期</button>
+          <button class="tab-btn" data-tab="decoder" type="button">位域解码器</button>
+          <button class="tab-btn" data-tab="ota" type="button">OTA 升级</button>
+          <button class="tab-btn mobile-only" data-tab="terminal" type="button">
+            终端日志<span id="termUnreadDot" class="unread-dot hidden"></span>
+          </button>
+        </nav>
+
+        <div class="tab-content-wrap">
+          <!-- Tab 1: Overview & Controls -->
+          <div id="tab-overview" class="tab-pane active">
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">设备标识与运行状态 (status)</span>
+                <button class="btn btn-sm" data-cmd="status" type="button">刷新</button>
+              </div>
+              <div class="kv-grid">
+                <div class="kv-item"><span class="kv-k">FW 版本</span><span id="ov_fw" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">HW 版本</span><span id="ov_hw" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">设备 SN</span><span id="ov_sn" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">BLE MAC</span><span id="ov_mac" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">App 状态</span><span id="ov_app" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">租期状态</span><span id="ov_lease" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">运行时间</span><span id="ov_tick" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">RTC UTC</span><span id="ov_utc" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">故障掩码</span><span id="ov_fault" class="kv-v val-muted">--</span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">外设控制与系统指令</span>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-row">
+                  <span class="kv-k">照明亮度 (LED)</span>
+                  <span id="ctrl_led" class="kv-v val-muted">当前: --</span>
+                </div>
+                <div class="range-wrap">
+                  <input id="ledRange" type="range" min="0" max="100" value="0" />
+                  <input id="ledNum" class="input num-sm" type="number" min="0" max="100" value="0" />
+                  <button id="ledSetBtn" class="btn btn-sm" type="button">设置</button>
+                </div>
+                <div class="btn-grid-4">
+                  <button class="btn btn-sm" data-led="0" type="button">0%</button>
+                  <button class="btn btn-sm" data-led="25" type="button">25%</button>
+                  <button class="btn btn-sm" data-led="60" type="button">60%</button>
+                  <button class="btn btn-sm" data-led="100" type="button">100%</button>
+                </div>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-row">
+                  <span class="kv-k">USB 输出 (PB9)</span>
+                  <span id="ctrl_usb" class="kv-v val-muted">PB9=--</span>
+                </div>
+                <div class="btn-grid-2">
+                  <button class="btn btn-sm" data-cmd="usb 1" type="button">开启 (usb 1)</button>
+                  <button class="btn btn-sm" data-cmd="usb 0" type="button">关闭 (usb 0)</button>
+                  <button class="btn btn-sm btn-warn" data-cmd="usb force 1" type="button">强开 (force 1)</button>
+                  <button class="btn btn-sm" data-cmd="usb force 0" type="button">关强开 (force 0)</button>
+                </div>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-row">
+                  <span class="kv-k">Pogo 充电 (PB7)</span>
+                  <span id="ctrl_pogo" class="kv-v val-muted">PB7=--</span>
+                </div>
+                <div class="btn-grid-2">
+                  <button class="btn btn-sm btn-warn" data-cmd="pogo force 1" type="button">强开 PB7 (pogo force 1)</button>
+                  <button class="btn btn-sm" data-cmd="pogo force 0" type="button">关强开 (pogo force 0)</button>
+                </div>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-row">
+                  <span class="kv-k">调试租期控制</span>
+                </div>
+                <div class="btn-grid-3">
+                  <button class="btn btn-sm" data-cmd="lease start" type="button">模拟起租</button>
+                  <button class="btn btn-sm" data-cmd="lease end" type="button">模拟还租</button>
+                  <button class="btn btn-sm" data-cmd="lease" type="button">查询租期</button>
+                </div>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-row">
+                  <span class="kv-k">故障与日志控制</span>
+                </div>
+                <div class="btn-grid-3">
+                  <button class="btn btn-sm" data-cmd="fault" type="button">读取故障</button>
+                  <button class="btn btn-sm" data-cmd="fault clear" type="button">清除故障</button>
+                  <button id="rebootBtn" class="btn btn-sm btn-danger" type="button">软复位 reboot</button>
+                  <button class="btn btn-sm" data-cmd="log on" type="button">开启日志</button>
+                  <button class="btn btn-sm" data-cmd="log off" type="button">关闭日志</button>
+                  <button class="btn btn-sm" data-cmd="log clear" type="button">清空缓存</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">系统锁与遥测标志 (pmlk / syslk / tlm)</span>
+              </div>
+              <div class="kv-grid">
+                <div class="kv-item full"><span class="kv-k">休眠锁 (pmlk)</span><span id="ov_pmlk" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">并发锁 (syslk)</span><span id="ov_syslk" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">遥测位 (tlm)</span><span id="ov_tlm" class="kv-v val-muted">--</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: BMS / ADC / Pogo -->
+          <div id="tab-power" class="tab-pane">
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">BQ4050 BMS 电池管理 (bms)</span>
+                <button class="btn btn-sm" data-cmd="bms" type="button">刷新 BMS</button>
+              </div>
+              <div class="prog-row" style="margin-bottom:10px;">
+                <span class="prog-label">SOC</span>
+                <div class="prog-track"><div id="bmsSocFill" class="prog-fill ok"></div></div>
+                <span id="bmsSocPct" class="prog-val">--%</span>
+              </div>
+              <div class="kv-grid" style="margin-bottom:10px;">
+                <div class="kv-item"><span class="kv-k">通信 / 有效</span><span id="bms_comm" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">Pack SN</span><span id="bms_sn" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">总压 / 电流</span><span id="bms_vi" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">电芯温度</span><span id="bms_temp" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">SOC / SOH</span><span id="bms_socsoh" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">循环次数</span><span id="bms_cyc" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">BatSta / PF</span><span id="bms_sta" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">电芯压差 ΔV</span><span id="bms_delta" class="kv-v val-muted">--</span></div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <div class="prog-row"><span class="prog-label">Cell 1</span><div class="prog-track"><div id="cellFill0" class="prog-fill"></div></div><span id="cellVal0" class="prog-val">-- mV</span></div>
+                <div class="prog-row"><span class="prog-label">Cell 2</span><div class="prog-track"><div id="cellFill1" class="prog-fill"></div></div><span id="cellVal1" class="prog-val">-- mV</span></div>
+                <div class="prog-row"><span class="prog-label">Cell 3</span><div class="prog-track"><div id="cellFill2" class="prog-fill"></div></div><span id="cellVal2" class="prog-val">-- mV</span></div>
+                <div class="prog-row"><span class="prog-label">Cell 4</span><div class="prog-track"><div id="cellFill3" class="prog-fill"></div></div><span id="cellVal3" class="prog-val">-- mV</span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">ADC 实时采样 (adc)</span>
+                <button class="btn btn-sm" data-cmd="adc" type="button">刷新 ADC</button>
+              </div>
+              <div class="kv-grid">
+                <div class="kv-item"><span class="kv-k">采样就绪</span><span id="adc_rdy" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">Pogo 电压</span><span id="adc_pogo" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">USB1 电压</span><span id="adc_usb1" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">USB2 电压</span><span id="adc_usb2" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">LED 电流</span><span id="adc_led" class="kv-v val-muted">--</span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">Pogo I4 充电座接口 (pogo)</span>
+              </div>
+              <div class="btn-grid-3" style="margin-bottom:10px;">
+                <button class="btn btn-sm" data-cmd="pogo" type="button">刷新 Pogo</button>
+                <button class="btn btn-sm btn-warn" data-cmd="pogo force 1" type="button">强开 PB7 (force 1)</button>
+                <button class="btn btn-sm" data-cmd="pogo force 0" type="button">关强开 (force 0)</button>
+              </div>
+              <div class="kv-grid">
+                <div class="kv-item"><span class="kv-k">在位状态</span><span id="pogo_present" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">Pogo VBus</span><span id="pogo_v" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">PB7 充电控制</span><span id="pogo_pb7" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">充电状态</span><span id="pogo_chg" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">调试强控</span><span id="pogo_force" class="kv-v val-muted">--</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: NFC & Lease -->
+          <div id="tab-nfc" class="tab-pane">
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">FSV9510 NFC 芯片状态 (nfc)</span>
+                <button class="btn btn-sm" data-cmd="nfc" type="button">刷新 NFC</button>
+              </div>
+              <div class="kv-grid">
+                <div class="kv-item"><span class="kv-k">芯片型号</span><span id="nfc_chip" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">I2C 总线 / 版本</span><span id="nfc_bus" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">工作模式</span><span id="nfc_mode" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">RF 场 / 激活</span><span id="nfc_rf" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">RX / TX 帧</span><span id="nfc_frames" class="kv-v val-muted">--</span></div>
+                <div class="kv-item"><span class="kv-k">RF 错误计数</span><span id="nfc_err" class="kv-v val-muted">--</span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">租期与事件流水 (lease)</span>
+              </div>
+              <div class="btn-grid-3" style="margin-bottom:10px;">
+                <button class="btn btn-sm" data-cmd="lease" type="button">刷新 Lease</button>
+                <button class="btn btn-sm" data-cmd="lease start" type="button">模拟起租</button>
+                <button class="btn btn-sm" data-cmd="lease end" type="button">模拟还租</button>
+              </div>
+              <div class="kv-grid">
+                <div class="kv-item full"><span class="kv-k">租期状态</span><span id="lease_st" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">代理商 ID</span><span id="lease_agent" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">起租时间</span><span id="lease_start" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">到期时间</span><span id="lease_end" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">当前 UTC</span><span id="lease_utc" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">事件 / 已确认</span><span id="lease_evt" class="kv-v val-muted">--</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Bitmask / Enum Decoder -->
+          <div id="tab-decoder" class="tab-pane">
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">位域 / 枚举解码器</span>
+              </div>
+              <div class="hdr-row" style="margin-bottom:10px;">
+                <select id="decFieldSel" class="select">
+                  <option value="fault">fault</option>
+                  <option value="pmlk">pmlk</option>
+                  <option value="syslk">syslk</option>
+                  <option value="tlm">tlm</option>
+                  <option value="app">app</option>
+                  <option value="lease">lease</option>
+                  <option value="rc">rc</option>
+                  <option value="nfc_mode">nfc_mode</option>
+                </select>
+                <input id="decInput" class="input" style="width:120px;font-family:var(--mono);" type="text" value="0x0000" />
+                <button id="decRunBtn" class="btn btn-sm btn-primary" type="button">解码</button>
+                <button id="decImportBtn" class="btn btn-sm" type="button">导入设备当前值</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>掩码 / 枚举值</th>
+                      <th>名称</th>
+                      <th>说明 / 排障建议</th>
+                    </tr>
+                  </thead>
+                  <tbody id="decTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 5: OTA (0xFF12) -->
+          <div id="tab-ota" class="tab-pane">
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">设备 FOTA 服务与准入控制 (GATT 0xFF12)</span>
+                <button id="otaQueryVerBtn" class="btn btn-sm" type="button">查询版本</button>
+              </div>
+              <div class="kv-grid" style="margin-bottom:10px;">
+                <div class="kv-item"><span class="kv-k">服务状态</span><span id="ota_svc" class="kv-v val-muted">未连接</span></div>
+                <div class="kv-item"><span class="kv-k">当前版本</span><span id="ota_ver" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">OTA 准入</span><span id="ota_gate" class="kv-v val-muted">未查询</span></div>
+              </div>
+              <div class="btn-grid-3">
+                <button class="btn btn-sm" data-cmd="ota" type="button">查询准入 (ota)</button>
+                <button class="btn btn-sm btn-warn" data-cmd="ota force 1" type="button">强制放行 (ota force 1)</button>
+                <button class="btn btn-sm" data-cmd="ota force 0" type="button">恢复校验 (ota force 0)</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">升级包选择 (AB_FOT_TYPE_PACK)</span>
+              </div>
+              <div id="otaDropzone" class="dropzone">
+                <div class="hdr-row">
+                  <input id="otaFileName" class="input" style="flex:1;min-width:160px;font-family:var(--mono);" type="text" readonly placeholder="拖拽 .fot 文件到此处，或点击右侧选择" />
+                  <input id="otaFileInput" type="file" accept=".fot,.bin,*/*" style="display:none;" />
+                  <button id="otaBrowseBtn" class="btn btn-sm" type="button">选择 .fot...</button>
+                </div>
+                <div id="otaFileInfo" class="kv-v val-muted" style="text-align:left;">未选择升级包（支持 .fot / 压缩升级包，上限 200 KB）</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">传输参数与升级进度</span>
+              </div>
+              <div class="hdr-row" style="margin-bottom:10px;">
+                <label class="field-inline">
+                  <span>目标版本</span>
+                  <input id="otaTargetVer" class="input input-sm" type="text" value="V1.0.1" />
+                </label>
+                <label class="field-inline">
+                  <span>子包间隔</span>
+                  <select id="otaDelaySel" class="select" style="min-height:34px;">
+                    <option value="5">5ms</option>
+                    <option value="8" selected>8ms</option>
+                    <option value="15">15ms</option>
+                    <option value="30">30ms</option>
+                  </select>
+                </label>
+                <label class="chk-label">
+                  <input id="otaResumeChk" type="checkbox" checked />
+                  <span>启用断点续传</span>
+                </label>
+              </div>
+
+              <div class="hdr-row" style="margin-bottom:10px;">
+                <button id="otaStartBtn" class="btn btn-primary" type="button">开始 OTA 升级</button>
+                <button id="otaCancelBtn" class="btn btn-danger" type="button" disabled>中止升级</button>
+              </div>
+
+              <div class="prog-row" style="margin-bottom:6px;">
+                <div class="prog-track" style="height:12px;"><div id="otaProgFill" class="prog-fill"></div></div>
+                <span id="otaPctText" class="prog-val" style="width:52px;">0%</span>
+              </div>
+              <div id="otaMetrics" class="kv-v val-muted" style="text-align:left;margin-bottom:4px;">0%  |  0 / 0 B  |  0.00 KB/s</div>
+              <div id="otaStage" class="kv-v" style="text-align:left;">就绪</div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">OTA 准入与跨端使用说明</span>
+              </div>
+              <ul class="note-list">
+                <li>正常准入要求：BQ4050 通讯有效、SOC &gt;= 20%、非深放预充、无电池过温 / 电池错误 / 内部故障；</li>
+                <li>台架单供 13V（未接电池通信）时，点击「强制放行 (ota force 1)」即可跳过准入拦截开展 OTA；</li>
+                <li>握手成功后设备置位 SYS_LOCK_OTA，升级期间自动静音 0xFF32 日志流以保障传输带宽；</li>
+                <li>iPhone / iPad 请使用 App Store 免费应用 <strong>Bluefy</strong> 打开本页面即可通过 Web Bluetooth 连接实板。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Terminal Console -->
+      <section id="rightPanel" class="right-panel">
+        <div class="console-toolbar">
+          <div class="hdr-row">
+            <label class="field-inline" style="flex:1;min-width:140px;">
+              <span>过滤</span>
+              <input id="filterInput" class="input" style="flex:1;min-width:80px;" type="text" placeholder="关键词过滤..." />
+            </label>
+            <button id="saveLogBtn" class="btn btn-sm" type="button">保存日志</button>
+            <button id="clearLogBtn" class="btn btn-sm" type="button">清屏</button>
+          </div>
+          <div class="hdr-row">
+            <label class="chk-label"><input id="tsChk" type="checkbox" checked /><span>时间戳</span></label>
+            <label class="chk-label"><input id="cliOnlyChk" type="checkbox" /><span>仅看 CLI 回显</span></label>
+            <label class="chk-label"><input id="autoScrollChk" type="checkbox" checked /><span>自动滚动</span></label>
+            <label class="chk-label"><input id="pauseScrollChk" type="checkbox" /><span>暂停显示</span></label>
+          </div>
+        </div>
+
+        <div id="consoleScreen" class="console-screen" aria-live="polite"></div>
+
+        <div class="console-footer cli-footer-pad">
+          <div class="chip-grid">
+            <button class="btn chip-btn" data-cmd="help" type="button">help</button>
+            <button class="btn chip-btn" data-cmd="status" type="button">status</button>
+            <button class="btn chip-btn" data-cmd="bms" type="button">bms</button>
+            <button class="btn chip-btn" data-cmd="adc" type="button">adc</button>
+            <button class="btn chip-btn" data-cmd="nfc" type="button">nfc</button>
+            <button class="btn chip-btn" data-cmd="pogo" type="button">pogo</button>
+            <button class="btn chip-btn" data-cmd="lease" type="button">lease</button>
+            <button class="btn chip-btn" data-cmd="fault" type="button">fault</button>
+            <button class="btn chip-btn" data-cmd="ota" type="button">ota</button>
+          </div>
+          <div class="cli-bar">
+            <span class="cli-prefix">CLI &gt;</span>
+            <input id="cliInput" class="input cli-input" type="text" placeholder="输入指令回车发送 (Tab 补全 / ↑↓ 历史)" autocomplete="off" />
+            <span id="cliBytes" class="cli-bytes">0/63 B</span>
+            <button id="cliSendBtn" class="btn btn-primary" type="button">发送</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Hardware Self-Check Modal -->
+  <div id="checkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="checkModalTitle">
+    <div class="modal-card">
+      <div class="modal-hdr">
+        <span id="checkModalTitle">硬件联调自检报告 (Doc §6.3)</span>
+        <button id="checkModalCloseX" class="btn btn-sm" type="button">✕</button>
+      </div>
+      <div id="checkModalBody" class="modal-body"></div>
+      <div class="modal-ftr">
+        <button id="checkModalCloseBtn" class="btn btn-primary" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ------------------------------------------------------------------ */
+      /* 1. Protocol Constants & Tables (1:1 port of protocol.py & fota.py) */
+      /* ------------------------------------------------------------------ */
+      const UUID_SERVICE_FF30 = "0000ff30-0000-1000-8000-00805f9b34fb";
+      const UUID_CHAR_FF31 = "0000ff31-0000-1000-8000-00805f9b34fb";
+      const UUID_CHAR_FF32 = "0000ff32-0000-1000-8000-00805f9b34fb";
+      const UUID_SERVICE_FF20 = "0000ff20-0000-1000-8000-00805f9b34fb";
+      const UUID_SERVICE_FF12 = "0000ff12-0000-1000-8000-00805f9b34fb";
+      const UUID_CHAR_FF15 = "0000ff15-0000-1000-8000-00805f9b34fb";
+      const UUID_CHAR_FF14 = "0000ff14-0000-1000-8000-00805f9b34fb";
+
+      const CLI_MAX_BYTES = 63;
+      const MAX_CONSOLE_LINES = 5000;
+
+      const USB_OV_MV = 5600;
+      const USB_UV_MV = 4200;
+      const POGO_OV_MV = 15100;
+      const LED_OC_MA = 800;
+
+      const APP_STATES = {
+        0: ["BOOT", "系统启动中"],
+        1: ["IDLE", "空闲待机"],
+        2: ["CHARGING", "充电中"],
+        3: ["DISCHARGING", "放电中"],
+        4: ["FAULT", "故障保护"],
+        5: ["SHIP", "运输模式(预留)"],
+        6: ["OFF", "关机模式(预留)"],
+      };
+
+      const LEASE_STATES = {
+        0: ["UNRENTED", "未租借"],
+        1: ["RENTED", "租借中"],
+        2: ["EXPIRED", "已过期"],
+        3: ["LOCKED", "已锁定"],
+      };
+
+      const FAULT_BITS = {
+        0x0001: ["BATTERY_COMM", "BQ4050 连续 3 次通信失败，检查 PA0/PA1 上拉与供电"],
+        0x0002: ["BATTERY_OVERTEMP", "充/放电温保触发（充电 0~45°C / 放电 -10~60°C）"],
+        0x0004: ["USB_OV", "USB > 5.6V 过压保护（可用 fault clear 尝试清除）"],
+        0x0008: ["USB_UV", "USB 3 次重试欠压锁存（<4.2V，可用 fault clear 清除）"],
+        0x0010: ["POGO_OV", "Pogo > 15.1V 过压保护"],
+        0x0020: ["POGO_UV", "充电中 Pogo < 9.5V 欠压保护"],
+        0x0040: ["LED_OC", "照明电流 >= 800mA 过流锁存（可用 fault clear 清除）"],
+        0x0080: ["NFC_BUS", "FSV9510 I2C 探测失败，检查 PA9(/NFC_nRST) 与 PA10/PA11"],
+        0x0100: ["BATTERY_ERROR", "BQ4050 PF 永久故障或严重异常"],
+        0x8000: ["INTERNAL", "内部致命故障"],
+      };
+
+      const TLM_BITS = {
+        0x01: ["USB_EN", "USB 输出使能 (PB9)"],
+        0x02: ["POGO_CHARGE_EN", "Pogo 充电使能 (PB7)"],
+        0x04: ["NFC_EN", "NFC 功能使能"],
+        0x08: ["CHARGING", "正在充电"],
+        0x10: ["DISCHARGING", "正在放电"],
+        0x20: ["BLE_CONNECTED", "BLE 已连接"],
+        0x40: ["BATTERY_VALID", "电池数据有效"],
+        0x80: ["FAULT", "存在故障标志"],
+      };
+
+      const SYSLK_BITS = {
+        0x1: ["OTA", "FOTA 升级进行中（暂停 0xFF32 日志发送）"],
+        0x2: ["NFC", "NFC 事务锁"],
+        0x4: ["CMD_WRITE", "0xFF21 命令写入锁"],
+        0x8: ["FLASH", "Flash 擦写锁"],
+      };
+
+      const PMLK_BITS = {
+        0x001: ["POGO", "Pogo VBus >= 5V 在位"],
+        0x002: ["LIGHT_PWM", "应急照明 PWM 开启"],
+        0x004: ["LED_SCAN", "4 颗电量灯正在 5s 亮灯扫描"],
+        0x008: ["KEY", "按键唤醒保持"],
+        0x010: ["NFC_ACTIVE", "NFC 会话未释放"],
+        0x020: ["BLE_ACTIVE", "BLE 活动保持"],
+        0x040: ["OTA", "OTA 升级休眠锁"],
+        0x080: ["FLASH", "Flash 操作休眠锁"],
+        0x100: ["USB_RETRY", "USB 欠压重试退避中"],
+      };
+
+      const NFC_MODES = {
+        0: ["OFF", "关闭"],
+        1: ["CARD_EMU", "卡模拟 (ISO14443A)"],
+        2: ["READER", "读卡模式"],
+        3: ["LPCD", "低功耗检卡"],
+      };
+
+      const NFC_TYPES = {
+        1: ["FSV9510F", "差分 TX1/TX2 (QFN16 4x4)"],
+        2: ["FSV9510C", "单端 TX1 (QFN16 3x3)"],
+      };
+
+      const CMD_RC_CODES = {
+        0: ["OK", "执行成功"],
+        5: ["DENIED", "策略拒绝：请核对 lease==1(RENTED)、chg==0、无 LED_OC/USB_UV 故障"],
+      };
+
+      const DECODER_TABLES = {
+        fault: ["bitmask", FAULT_BITS],
+        pmlk: ["bitmask", PMLK_BITS],
+        syslk: ["bitmask", SYSLK_BITS],
+        tlm: ["bitmask", TLM_BITS],
+        app: ["enum", APP_STATES],
+        lease: ["enum", LEASE_STATES],
+        rc: ["enum", CMD_RC_CODES],
+        nfc_mode: ["enum", NFC_MODES],
+      };
+
+      const CLI_COMMANDS = [
+        "help", "?", "status", "info", "bms", "adc", "nfc",
+        "pogo", "pogo force 0", "pogo force 1",
+        "lease", "lease start", "lease end",
+        "fault", "fault clear",
+        "led 0", "led 25", "led 60", "led 100",
+        "usb 0", "usb 1", "usb force 0", "usb force 1",
+        "ota", "ota force 0", "ota force 1",
+        "log on", "log off", "log clear", "reboot",
+      ];
+
+      const QUICK_REFRESH_COMMANDS = ["status", "bms", "adc", "nfc", "pogo", "lease", "fault", "ota"];
+      const POLL_COMMANDS = ["status", "bms", "adc", "pogo"];
+      const SELF_CHECK_COMMANDS = ["status", "bms", "nfc", "adc", "fault"];
+
+      /* FOTA constants */
+      const FOTA_AUTH_KEY = new Uint8Array([0xcc, 0xaa, 0x55, 0xee, 0x12, 0x19, 0xe4]);
+      const FOT_NOTIFY_STA = 0x90;
+      const FOT_GET_INFO = 0x91;
+      const FOT_OUT_DATA_START = 0xa0;
+      const FOT_OUT_DATA_CONTINUE = 0x20;
+      const INFO_DEV_VER = 1;
+      const INFO_UPDATE_REQ = 2;
+      const FOT_BLOCK_LEN = 512;
+      const FOT_MAX_PACK_SIZE = 0x32000;
+      const DATA_START_POS = 10;
+      const DATA_CONTINUE_POS = 2;
+      const FOT_ERR_SEQ = 0x40;
+      const FOT_ERR_DATA_LEN = 0x41;
+      const FOT_UPDATE_PAUSE = 0xfd;
+      const FOT_UPDATE_CONTINUE = 0xfe;
+      const FOT_UPDATE_DONE = 0xff;
+
+      const FOTA_STATUS_CODES = {
+        0x00: ["FOT_ERR_OK", "块写入成功"],
+        0x01: ["FOT_ERR_NO_UPDATA", "无需升级或设备拒绝升级"],
+        0x02: ["FOT_ERR_KEY", "密钥校验失败"],
+        0x03: ["FOT_ERR_FILE_FORMAT", "固件包格式错误（请使用 AB_FOT_TYPE_PACK .fot 文件）"],
+        0x04: ["FOT_ERR_FILE_TAG", "固件包标签不匹配"],
+        0x05: ["FOT_ERR_FILE_DATA", "固件包数据异常"],
+        0x06: ["FOT_ERR_MAC_SIZE", "MAC 或镜像大小不匹配"],
+        0x07: ["FOT_ERR_START", "FOTA 启动失败"],
+        0x08: ["FOT_ERR_DOWN_START", "下载起始地址错误"],
+        0x09: ["FOT_ERR_HEAD2_START", "二级头校验失败"],
+        0x0a: ["FOT_ERR_DOWN_LAST", "尾块写入失败"],
+        0x0b: ["FOT_ERR_CRC_VERIFY", "CRC 校验失败"],
+        0x0c: ["FOT_ERR_AREA_SIZE", "升级包超出 Flash 暂存区上限 (200 KB)"],
+        0x40: ["FOT_ERR_SEQ", "帧序号 seq 不连续"],
+        0x41: ["FOT_ERR_DATA_LEN", "数据长度超出块上限 (512B)"],
+        0xfd: ["FOT_UPDATE_PAUSE", "设备请求暂停传输"],
+        0xfe: ["FOT_UPDATE_CONTINUE", "设备请求恢复传输"],
+        0xff: ["FOT_UPDATE_DONE", "升级校验完成，设备即将重启"],
+      };
+
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const textEncoder = new TextEncoder();
+
+      /* Precomputed IEEE CRC32 table */
+      const CRC32_TABLE = (() => {
+        const tbl = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          }
+          tbl[i] = c >>> 0;
+        }
+        return tbl;
+      })();
+
+      function calcFotaHash(bytes) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function decodeEnum(val, table) {
+        return table[val] || [`UNKNOWN(${val})`, "未定义枚举值"];
+      }
+
+      function decodeBitmask(val, table) {
+        const active = [];
+        let known = 0;
+        const keys = Object.keys(table).map(Number).sort((a, b) => a - b);
+        for (const bit of keys) {
+          known |= bit;
+          if (val & bit) {
+            active.push([bit, table[bit][0], table[bit][1]]);
+          }
+        }
+        const unknown = val & ~known;
+        if (unknown) {
+          active.push([unknown, `UNKNOWN(0x${unknown.toString(16).toUpperCase()})`, "未在文档中定义的保留位"]);
+        }
+        return active;
+      }
+
+      function formatBitmaskSummary(val, table) {
+        if (val === null || val === undefined) return "--";
+        if (val === 0) return "0x0 (无)";
+        const names = decodeBitmask(val, table).map((x) => x[1]).join(", ");
+        return `0x${val.toString(16).toUpperCase()} (${names})`;
+      }
+
+      function formatUtc(ts) {
+        if (ts === null || ts === undefined) return "--";
+        if (ts === 0) return "0 (未同步)";
+        const d = new Date(ts * 1000);
+        if (Number.isNaN(d.getTime())) return String(ts);
+        const p = (n) => String(n).padStart(2, "0");
+        return `${ts} (${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())})`;
+      }
+
+      function formatMac(mac) {
+        const c = (mac || "").trim().toUpperCase();
+        if (!c) return "--";
+        if (c.length === 12) return c.match(/.{2}/g).join(":");
+        return c;
+      }
+
+      function formatFwVer(fwHex) {
+        const c = (fwHex || "").trim().toUpperCase();
+        if (!c) return "--";
+        if (c.length === 4 && /^[0-9A-F]{4}$/.test(c)) {
+          return `V${parseInt(c.slice(0, 2), 16)}.${parseInt(c.slice(2), 16)} (0x${c})`;
+        }
+        return `0x${c}`;
+      }
+
+      function formatUptimeMs(tickMs) {
+        if (tickMs === null || tickMs === undefined) return "--";
+        const ms = Math.max(0, tickMs);
+        const totalS = Math.floor(ms / 1000);
+        const remMs = ms % 1000;
+        const h = Math.floor(totalS / 3600);
+        const m = Math.floor((totalS % 3600) / 60);
+        const s = totalS % 60;
+        const p = (n) => String(n).padStart(2, "0");
+        const human = h > 0 ? `${h}h ${p(m)}m ${p(s)}s` : m > 0 ? `${m}m ${p(s)}s` : `${s}.${Math.floor(remMs / 100)}s`;
+        return `${human} (${tickMs} ms)`;
+      }
+
+      function encodeCliCommand(cmd) {
+        const s = cmd.trim();
+        if (!s) throw new Error("命令不能为空");
+        const raw = textEncoder.encode(s);
+        if (raw.length <= CLI_MAX_BYTES) return { bytes: raw, trimmed: false };
+        let end = CLI_MAX_BYTES;
+        while (end > 0 && (raw[end] & 0xc0) === 0x80) end--;
+        return { bytes: raw.slice(0, end), trimmed: true };
+      }
+
+      class LineBuffer {
+        constructor() {
+          this.decoder = new TextDecoder("utf-8", { fatal: false });
+          this.buf = "";
+        }
+        feed(u8) {
+          if (!u8 || u8.length === 0) return [];
+          const txt = this.decoder.decode(u8, { stream: true });
+          if (!txt) return [];
+          this.buf += txt;
+          const lines = [];
+          let idx;
+          while ((idx = this.buf.indexOf("\n")) !== -1) {
+            lines.push(this.buf.slice(0, idx).replace(/\r$/, ""));
+            this.buf = this.buf.slice(idx + 1);
+          }
+          return lines;
+        }
+        reset() {
+          this.decoder = new TextDecoder("utf-8", { fatal: false });
+          this.buf = "";
+        }
+      }
+
+      function createDeviceState() {
+        return {
+          fw_ver: "", hw_ver: null, sn: "", mac: "",
+          app_state: null, lease_state: null, fault_mask: null, tlm_flags: null,
+          sys_lock: null, pm_lock: null, utc: null, tick: null,
+          bms_ok: null, bms_valid: null, bms_voltage_mv: null, bms_current_ma: null,
+          bms_temp_01c: null, bms_soc: null, bms_soh: null, bms_cells_mv: [],
+          bms_cycles: null, bms_bat_status: null, bms_pf_status: null, bms_pack_sn: "",
+          adc_ready: null, adc_pogo_mv: null, adc_usb1_mv: null, adc_usb2_mv: null, adc_led_ma: null,
+          nfc_type: null, nfc_type_tag: "", nfc_bus_ok: null, nfc_ver: null, nfc_mode: null,
+          nfc_rf_on: null, nfc_activated: null, nfc_rx_frames: null, nfc_tx_frames: null, nfc_rf_errors: null,
+          pogo_present: null, pogo_voltage_mv: null, pogo_pb7_on: null, pogo_force: null,
+          pogo_charging: null, pogo_precharge: null,
+          lease_st: null, lease_agent: null, lease_start: null, lease_end: null,
+          lease_utc: null, lease_utc_valid: null, lease_evt: null, lease_ack: null,
+          usb_en: null, led_pct: null, last_led_rc: null, last_usb_rc: null,
+          ota_allowed: null, ota_force: null, log_enabled: null,
+        };
+      }
+
+      const RE_STATUS_1 = /^FW=([0-9A-Fa-f]+)\s+HW=(\d+)\s+SN=(\S*)\s+MAC=([0-9A-Fa-f]+)$/;
+      const RE_STATUS_2 = /^app=(\d+)\s+lease=(\d+)\s+fault=0x([0-9A-Fa-f]+)\s+tlm=0x([0-9A-Fa-f]+)\s+syslk=0x([0-9A-Fa-f]+)\s+pmlk=0x([0-9A-Fa-f]+)\s+utc=(\d+)\s+tick=(\d+)$/;
+      const RE_BMS_1 = /^BMS\s+ok=(\d+)\s+valid=(\d+)\s+V=(\d+)mV\s+I=(-?\d+)mA\s+T=(-?\d+)\(0\.1C\)\s+SOC=(\d+)%\s+SOH=(\d+)%$/;
+      const RE_BMS_2 = /^Cells=\[(\d+),(\d+),(\d+),(\d+)\]\s+Cyc=(\d+)\s+BatSta=0x([0-9A-Fa-f]+)\s+PF=0x([0-9A-Fa-f]+)\s+PackSN=(.*)$/;
+      const RE_ADC = /^ADC\s+rdy=(\d+)\s+pogo=(\d+)mV\s+usb1=(\d+)mV\s+usb2=(\d+)mV\s+led=(\d+)mA$/;
+      const RE_NFC = /^NFC\s+type=(\d+)\(([^)]+)\)\s+bus=(\d+)\s+ver=0x([0-9A-Fa-f]+)\s+mode=(\d+)\s+rf=(\d+)\s+act=(\d+)\s+rx=(\d+)\s+tx=(\d+)\s+err=(\d+)$/;
+      const RE_POGO = /^Pogo\s+present=(\d+)\s+V=(\d+)mV\s+PB7=(\d+)(?:\s+force=(\d+))?\s+chg=(\d+)\s+prechg=(\d+)$/;
+      const RE_POGO_FORCE = /^pogo\(force=(\d+)\)\s+pb7=(\d+)\b/;
+      const RE_LEASE = /^Lease\s+st=(\d+)\s+agent=(\d+)\s+start=(\d+)\s+end=(\d+)\s+utc=(\d+)\(v=(\d+)\)\s+evt=(\d+)\s+ack=(\d+)$/;
+      const RE_FAULT = /^Fault=0x([0-9A-Fa-f]+)\s+USB=(\d+)\s+LED=(\d+)%\s+PB7=(\d+)$/;
+      const RE_FAULT_CLEAR = /^Fault cleared -> 0x([0-9A-Fa-f]+)$/;
+      const RE_LED = /^led\((\d+)\)\s+rc=(\d+)\s+cur=(\d+)%$/;
+      const RE_USB = /^usb\((\d+)\)\s+rc=(\d+)\s+pb9=(\d+)$/;
+      const RE_USB_FORCE = /^usb\(force=(\d+)\)\s+pb9=(\d+)\b/;
+      const RE_OTA = /^OTA\s+allowed=(\d+)\s+force=(\d+)\s+bms_valid=(\d+)\s+soc=(\d+)%\s+fault=0x([0-9A-Fa-f]+)$/;
+      const RE_OTA_FORCE = /^ota\(force=(\d+)\)\s+allowed=(\d+)\s+fault=0x([0-9A-Fa-f]+)$/;
+      const RE_LEASE_CMD = /^lease\((start|end)\)\s+rc=(\d+)\s+st=(\d+)$/;
+
+      function parseLine(line, st) {
+        const s = line.trim();
+        if (s.startsWith("> ")) return { raw: line, kind: "echo", updated: false, hint: "" };
+
+        let m;
+        if ((m = RE_STATUS_1.exec(s))) {
+          st.fw_ver = m[1].toUpperCase();
+          st.hw_ver = parseInt(m[2], 10);
+          st.sn = m[3];
+          st.mac = m[4].toUpperCase();
+          return { raw: line, kind: "status", updated: true, hint: "" };
+        }
+        if ((m = RE_STATUS_2.exec(s))) {
+          st.app_state = parseInt(m[1], 10);
+          st.lease_state = parseInt(m[2], 10);
+          st.fault_mask = parseInt(m[3], 16);
+          st.tlm_flags = parseInt(m[4], 16);
+          st.sys_lock = parseInt(m[5], 16);
+          st.pm_lock = parseInt(m[6], 16);
+          st.utc = parseInt(m[7], 10);
+          st.tick = parseInt(m[8], 10);
+          const hint = st.fault_mask ? `存在故障: ${formatBitmaskSummary(st.fault_mask, FAULT_BITS)}` : "";
+          return { raw: line, kind: "status", updated: true, hint };
+        }
+        if ((m = RE_BMS_1.exec(s))) {
+          st.bms_ok = parseInt(m[1], 10);
+          st.bms_valid = parseInt(m[2], 10);
+          st.bms_voltage_mv = parseInt(m[3], 10);
+          st.bms_current_ma = parseInt(m[4], 10);
+          st.bms_temp_01c = parseInt(m[5], 10);
+          st.bms_soc = parseInt(m[6], 10);
+          st.bms_soh = parseInt(m[7], 10);
+          const hint = st.bms_ok === 0 ? "BQ4050 通信异常 (ok=0)，检查 PA0/PA1 SMBus 上拉及供电" : "";
+          return { raw: line, kind: "bms", updated: true, hint };
+        }
+        if ((m = RE_BMS_2.exec(s))) {
+          st.bms_cells_mv = [1, 2, 3, 4].map((i) => parseInt(m[i], 10));
+          st.bms_cycles = parseInt(m[5], 10);
+          st.bms_bat_status = parseInt(m[6], 16);
+          st.bms_pf_status = parseInt(m[7], 16);
+          st.bms_pack_sn = m[8].trim();
+          return { raw: line, kind: "bms", updated: true, hint: "" };
+        }
+        if ((m = RE_ADC.exec(s))) {
+          st.adc_ready = parseInt(m[1], 10);
+          st.adc_pogo_mv = parseInt(m[2], 10);
+          st.adc_usb1_mv = parseInt(m[3], 10);
+          st.adc_usb2_mv = parseInt(m[4], 10);
+          st.adc_led_ma = parseInt(m[5], 10);
+          return { raw: line, kind: "adc", updated: true, hint: "" };
+        }
+        if ((m = RE_NFC.exec(s))) {
+          st.nfc_type = parseInt(m[1], 10);
+          st.nfc_type_tag = m[2];
+          st.nfc_bus_ok = parseInt(m[3], 10);
+          st.nfc_ver = parseInt(m[4], 16);
+          st.nfc_mode = parseInt(m[5], 10);
+          st.nfc_rf_on = parseInt(m[6], 10);
+          st.nfc_activated = parseInt(m[7], 10);
+          st.nfc_rx_frames = parseInt(m[8], 10);
+          st.nfc_tx_frames = parseInt(m[9], 10);
+          st.nfc_rf_errors = parseInt(m[10], 10);
+          const hint = st.nfc_bus_ok === 0 || st.nfc_ver === 0x00 || st.nfc_ver === 0xff
+            ? "NFC 总线或版本异常，检查 PA9(/NFC_nRST) 与 PA10/PA11 I2C" : "";
+          return { raw: line, kind: "nfc", updated: true, hint };
+        }
+        if ((m = RE_POGO.exec(s))) {
+          st.pogo_present = parseInt(m[1], 10);
+          st.pogo_voltage_mv = parseInt(m[2], 10);
+          st.pogo_pb7_on = parseInt(m[3], 10);
+          if (m[4] !== undefined) st.pogo_force = parseInt(m[4], 10);
+          st.pogo_charging = parseInt(m[5], 10);
+          st.pogo_precharge = parseInt(m[6], 10);
+          const hint = st.pogo_force === 1 ? "Pogo PB7 调试强开已激活（互斥关闭 USB/LED），测完建议执行 pogo force 0" : "";
+          return { raw: line, kind: "pogo", updated: true, hint };
+        }
+        if ((m = RE_POGO_FORCE.exec(s))) {
+          const forced = parseInt(m[1], 10);
+          st.pogo_force = forced;
+          st.pogo_pb7_on = parseInt(m[2], 10);
+          if (forced === 1) {
+            st.usb_en = 0;
+            st.led_pct = 0;
+            st.pogo_charging = 1;
+          }
+          const hint = forced
+            ? "Pogo PB7 调试强开已激活（互斥关闭 USB/LED），测完请恢复 pogo force 0"
+            : "Pogo 调试强控已关闭，已恢复仲裁器正常控制";
+          return { raw: line, kind: "control", updated: true, hint };
+        }
+        if ((m = RE_LEASE.exec(s))) {
+          st.lease_st = parseInt(m[1], 10);
+          st.lease_state = st.lease_st;
+          st.lease_agent = parseInt(m[2], 10);
+          st.lease_start = parseInt(m[3], 10);
+          st.lease_end = parseInt(m[4], 10);
+          st.lease_utc = parseInt(m[5], 10);
+          st.lease_utc_valid = parseInt(m[6], 10);
+          st.lease_evt = parseInt(m[7], 10);
+          st.lease_ack = parseInt(m[8], 10);
+          return { raw: line, kind: "lease", updated: true, hint: "" };
+        }
+        if ((m = RE_FAULT.exec(s))) {
+          st.fault_mask = parseInt(m[1], 16);
+          st.usb_en = parseInt(m[2], 10);
+          st.led_pct = parseInt(m[3], 10);
+          st.pogo_pb7_on = parseInt(m[4], 10);
+          return { raw: line, kind: "fault", updated: true, hint: "" };
+        }
+        if ((m = RE_FAULT_CLEAR.exec(s))) {
+          st.fault_mask = parseInt(m[1], 16);
+          return { raw: line, kind: "fault", updated: true, hint: "" };
+        }
+        if ((m = RE_LED.exec(s))) {
+          const rc = parseInt(m[2], 10);
+          st.last_led_rc = rc;
+          st.led_pct = parseInt(m[3], 10);
+          return { raw: line, kind: "control", updated: true, hint: rc === 0 ? "" : decodeEnum(rc, CMD_RC_CODES)[1] };
+        }
+        if ((m = RE_USB.exec(s))) {
+          const rc = parseInt(m[2], 10);
+          st.last_usb_rc = rc;
+          st.usb_en = parseInt(m[3], 10);
+          return { raw: line, kind: "control", updated: true, hint: rc === 0 ? "" : decodeEnum(rc, CMD_RC_CODES)[1] };
+        }
+        if ((m = RE_USB_FORCE.exec(s))) {
+          const forced = parseInt(m[1], 10);
+          st.last_usb_rc = 0;
+          st.usb_en = parseInt(m[2], 10);
+          if (forced === 1 && st.pogo_force === 1) {
+            st.pogo_force = 0;
+            st.pogo_pb7_on = 0;
+          }
+          return {
+            raw: line,
+            kind: "control",
+            updated: true,
+            hint: forced ? "调试强开已激活（跳过 USB_UV 保护），测完请恢复 usb force 0" : "",
+          };
+        }
+        if ((m = RE_OTA.exec(s))) {
+          const allowed = parseInt(m[1], 10);
+          const forced = parseInt(m[2], 10);
+          st.ota_allowed = allowed;
+          st.ota_force = forced;
+          st.bms_valid = parseInt(m[3], 10);
+          st.bms_soc = parseInt(m[4], 10);
+          st.fault_mask = parseInt(m[5], 16);
+          let hint = "";
+          if (forced === 1) hint = "OTA 调试强开已激活（跳过 BMS/SOC/故障准入校验），测完建议执行 ota force 0";
+          else if (allowed === 0) hint = "当前不满足 OTA 准入条件，无电池台架调试可执行 ota force 1 放行";
+          return { raw: line, kind: "status", updated: true, hint };
+        }
+        if ((m = RE_OTA_FORCE.exec(s))) {
+          const forced = parseInt(m[1], 10);
+          st.ota_force = forced;
+          st.ota_allowed = parseInt(m[2], 10);
+          st.fault_mask = parseInt(m[3], 16);
+          const hint = forced
+            ? "OTA 调试强开已激活（跳过 BMS/SOC/故障准入校验），测完请恢复 ota force 0"
+            : "OTA 调试强开已关闭，已恢复固件安全准入校验";
+          return { raw: line, kind: "control", updated: true, hint };
+        }
+        if ((m = RE_LEASE_CMD.exec(s))) {
+          const rc = parseInt(m[2], 10);
+          const lst = parseInt(m[3], 10);
+          st.lease_st = lst;
+          st.lease_state = lst;
+          return { raw: line, kind: "control", updated: true, hint: rc === 0 ? "" : decodeEnum(rc, CMD_RC_CODES)[1] };
+        }
+        if (s === "BA_LOG ON") { st.log_enabled = true; return { raw: line, kind: "control", updated: true, hint: "" }; }
+        if (s.startsWith("BA_LOG OFF")) { st.log_enabled = false; return { raw: line, kind: "control", updated: true, hint: "" }; }
+        if (s === "Log ring cleared" || s === "Rebooting..." || s.startsWith("CLI:")) return { raw: line, kind: "control", updated: false, hint: "" };
+        if (s.startsWith("Unknown cmd") || s.startsWith("Usage:")) return { raw: line, kind: "error", updated: false, hint: "" };
+        return { raw: line, kind: "log", updated: false, hint: "" };
+      }
+
+      function evaluateHardwareCheck(st) {
+        const res = [];
+        if (st.bms_ok === null) res.push(["BMS (BQ4050)", "UNKNOWN", "尚未收到 bms 数据"]);
+        else if (st.bms_ok === 1 && st.bms_valid === 1) {
+          const delta = st.bms_cells_mv.length >= 2 ? Math.max(...st.bms_cells_mv) - Math.min(...st.bms_cells_mv) : null;
+          if (delta !== null && delta > 150) res.push(["BMS (BQ4050)", "WARN", `通信正常但电芯压差偏大 (${delta}mV)`]);
+          else res.push(["BMS (BQ4050)", "PASS", `ok=1, valid=1, V=${st.bms_voltage_mv}mV, SOC=${st.bms_soc}%${delta !== null ? `, 电芯压差=${delta}mV` : ""}`]);
+        } else {
+          res.push(["BMS (BQ4050)", "FAIL", `ok=${st.bms_ok}, valid=${st.bms_valid} — 检查 PA0/PA1 SMBus 上拉及供电`]);
+        }
+
+        if (st.nfc_bus_ok === null) res.push(["NFC (FSV9510)", "UNKNOWN", "尚未收到 nfc 数据"]);
+        else if (st.nfc_bus_ok === 1 && st.nfc_ver !== null && st.nfc_ver !== 0x00 && st.nfc_ver !== 0xff) {
+          const tn = (NFC_TYPES[st.nfc_type] || [`type=${st.nfc_type}`])[0];
+          res.push(["NFC (FSV9510)", "PASS", `bus=1, ver=0x${st.nfc_ver.toString(16).toUpperCase().padStart(2, "0")}, ${tn}, err=${st.nfc_rf_errors}`]);
+        } else {
+          const vs = st.nfc_ver !== null ? `0x${st.nfc_ver.toString(16).toUpperCase().padStart(2, "0")}` : "--";
+          res.push(["NFC (FSV9510)", "FAIL", `bus=${st.nfc_bus_ok}, ver=${vs} — 检查 PA9(/NFC_nRST) 与 PA10/PA11 I2C`]);
+        }
+
+        if (st.adc_ready === null) res.push(["ADC 采样", "UNKNOWN", "尚未收到 adc 数据"]);
+        else if (st.adc_ready === 1) {
+          const w = [];
+          if ((st.adc_usb1_mv || 0) > USB_OV_MV || (st.adc_usb2_mv || 0) > USB_OV_MV) w.push("USB 电压超 5600mV");
+          if ((st.adc_pogo_mv || 0) > POGO_OV_MV) w.push("Pogo 电压超 15100mV");
+          if ((st.adc_led_ma || 0) >= LED_OC_MA) w.push("LED 电流达到过流阈值 800mA");
+          if (w.length) res.push(["ADC 采样", "WARN", w.join("; ")]);
+          else res.push(["ADC 采样", "PASS", `rdy=1, pogo=${st.adc_pogo_mv}mV, usb1=${st.adc_usb1_mv}mV, usb2=${st.adc_usb2_mv}mV, led=${st.adc_led_ma}mA`]);
+        } else {
+          res.push(["ADC 采样", "FAIL", "rdy=0 — ADC 采样未就绪"]);
+        }
+
+        if (st.fault_mask === null) res.push(["系统故障字", "UNKNOWN", "尚未收到 fault/status 数据"]);
+        else if (st.fault_mask === 0) res.push(["系统故障字", "PASS", "fault=0x0000 (无故障)"]);
+        else res.push(["系统故障字", "FAIL", formatBitmaskSummary(st.fault_mask, FAULT_BITS)]);
+
+        if (st.pm_lock === null) res.push(["休眠锁 (pmlk)", "UNKNOWN", "尚未收到 status 数据"]);
+        else if (st.pm_lock === 0) res.push(["休眠锁 (pmlk)", "PASS", "pmlk=0x0 (允许进低功耗休眠)"]);
+        else res.push(["休眠锁 (pmlk)", "WARN", formatBitmaskSummary(st.pm_lock, PMLK_BITS)]);
+
+        return res;
+      }
+
+      /* FOTA helpers */
+      function formatFotaVersion(ver) {
+        const maj = (ver >> 12) & 0xf, min = (ver >> 8) & 0xf, pat = (ver >> 4) & 0xf, rev = ver & 0xf;
+        const hex = "0x" + ver.toString(16).toUpperCase().padStart(4, "0");
+        return rev === 0 ? `V${maj}.${min}.${pat} (${hex})` : `V${maj}.${min}.${pat}.${rev} (${hex})`;
+      }
+
+      function parseFotaVersionInput(text) {
+        const s = text.trim();
+        if (!s) throw new Error("请输入目标版本号");
+        if (s.toLowerCase().startsWith("v") || s.includes(".")) {
+          const raw = s.toLowerCase().startsWith("v") ? s.slice(1) : s;
+          const parts = raw.split(".");
+          if (parts.length !== 3 || !parts.every((p) => /^\d+$/.test(p))) throw new Error("版本号格式应为 Vx.y.z 或 0xXXXX");
+          const [maj, min, pat] = parts.map(Number);
+          if (maj > 15 || min > 15 || pat > 15) throw new Error("版本号每段应在 0~15 之间");
+          return ((maj & 0xf) << 12) | ((min & 0xf) << 8) | ((pat & 0xf) << 4);
+        }
+        const val = Number(s);
+        if (!Number.isInteger(val) || val < 0 || val > 0xffff) throw new Error("版本数值必须在 0x0000~0xFFFF 之间");
+        return val;
+      }
+
+      function buildGetDevVerPkt(seq) {
+        return new Uint8Array([FOT_GET_INFO, seq & 0xff, INFO_DEV_VER]);
+      }
+
+      function buildUpdateReqPkt(seq, remoteVer, fileHash) {
+        const buf = new ArrayBuffer(9);
+        const dv = new DataView(buf);
+        dv.setUint8(0, FOT_GET_INFO);
+        dv.setUint8(1, seq & 0xff);
+        dv.setUint8(2, INFO_UPDATE_REQ);
+        dv.setUint16(3, remoteVer & 0xffff, true);
+        dv.setUint32(5, fileHash >>> 0, true);
+        return new Uint8Array(buf);
+      }
+
+      function buildBlockPackets(seq, addr, blockData, packetLen) {
+        const effPkt = Math.max(12, packetLen);
+        const packets = [];
+        let curSeq = seq & 0xff;
+        const totalLen = blockData.length;
+        const firstCap = Math.max(1, effPkt - DATA_START_POS);
+        const firstChunk = blockData.subarray(0, firstCap);
+        const hdr = new ArrayBuffer(10);
+        const dv = new DataView(hdr);
+        dv.setUint8(0, FOT_OUT_DATA_START);
+        dv.setUint8(1, curSeq);
+        dv.setUint32(2, addr >>> 0, true);
+        dv.setUint32(6, totalLen >>> 0, true);
+        const firstPkt = new Uint8Array(10 + firstChunk.length);
+        firstPkt.set(new Uint8Array(hdr), 0);
+        firstPkt.set(firstChunk, 10);
+        packets.push(firstPkt);
+        curSeq = (curSeq + 1) & 0xff;
+
+        let pos = firstChunk.length;
+        const contCap = Math.max(1, effPkt - DATA_CONTINUE_POS);
+        while (pos < totalLen) {
+          const chunk = blockData.subarray(pos, pos + contCap);
+          const pkt = new Uint8Array(2 + chunk.length);
+          pkt[0] = FOT_OUT_DATA_CONTINUE;
+          pkt[1] = curSeq;
+          pkt.set(chunk, 2);
+          packets.push(pkt);
+          curSeq = (curSeq + 1) & 0xff;
+          pos += chunk.length;
+        }
+        return { packets, nextSeq: curSeq };
+      }
+
+      function parseFotaNotify(raw) {
+        if (!raw || raw.length < 2) return { kind: "raw", raw };
+        const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+        const cmd = raw[0], seq = raw[1];
+        if (cmd === FOT_GET_INFO && raw.length >= 3) {
+          const sub = raw[2];
+          if (sub === INFO_DEV_VER && raw.length >= 5) {
+            return { kind: "dev_ver", seq, raw, dev_ver: dv.getUint16(3, true) };
+          }
+          if (sub === INFO_UPDATE_REQ && raw.length >= 14) {
+            return {
+              kind: "update_req",
+              seq,
+              raw,
+              addr: dv.getUint32(3, true),
+              block_len: dv.getUint32(7, true),
+              packet_len: dv.getUint16(11, true),
+              need_update: raw[13] !== 0,
+            };
+          }
+        }
+        if (cmd === FOT_NOTIFY_STA && raw.length >= 3) {
+          return { kind: "status", seq, raw, status: raw[2] };
+        }
+        return { kind: "raw", seq, raw };
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* 2. In-Browser Mock BLE Device (1:1 port of mock_transport.py)      */
+      /* ------------------------------------------------------------------ */
+      class MockBleDevice {
+        constructor(onNotify, onFotaNotify, onDisconnect) {
+          this.onNotify = onNotify;
+          this.onFotaNotify = onFotaNotify;
+          this.onDisconnect = onDisconnect;
+          this.mtu = 247;
+          this.connected = false;
+          this.logStreamEn = true;
+          this.bootTs = Date.now();
+          this.bgTimer = null;
+
+          this.fw_ver = 0x0100; this.hw_ver = 1; this.sn = "BA2648000001"; this.mac = "AABBCCDDEE01";
+          this.app_state = 1; this.lease_state = 1; this.fault_mask = 0; this.sys_lock = 0; this.pm_lock = 0x020;
+          this.agent_id = 1001; this.lease_start = 1760000000; this.lease_end = 1760086400; this.evt_seq = 3; this.ack_seq = 0;
+
+          this.bms_ok = 1; this.bms_valid = 1; this.voltage_mv = 13240; this.current_ma = -520;
+          this.temp_01c = 265; this.soc = 82; this.soh = 100; this.cells_mv = [3310, 3312, 3309, 3309];
+          this.cycles = 12; this.bat_status = 0x00c0; this.pf_status = 0; this.pack_sn = "BQ4050_0001";
+
+          this.adc_ready = 1; this.pogo_mv = 0; this.usb1_mv = 5012; this.usb2_mv = 5008; this.led_ma = 0;
+          this.nfc_type = 1; this.nfc_bus = 1; this.nfc_ver = 0x92; this.nfc_mode = 1;
+          this.nfc_rf = 0; this.nfc_act = 0; this.nfc_rx = 0; this.nfc_tx = 0; this.nfc_err = 0;
+
+          this.pogo_present = 0; this.pb7_on = 0; this.charging = 0; this.precharging = 0;
+          this.usb_en = 1; this.led_pct = 0;
+          this.usb_force = false; this.pogo_force = false; this.ota_force = false;
+
+          this.fota_dev_ver = 0x1000; this.fota_authed = false; this.fota_started = false;
+          this.fota_seq = 0; this.fota_remote_seq = 0; this.fota_stored_ver = 0; this.fota_stored_hash = 0;
+          this.fota_cur_addr = 0; this.fota_expected_size = 0; this.fota_total_len = 0; this.fota_remain = 0;
+        }
+
+        otaAllowed() {
+          if (this.ota_force) return true;
+          return this.bms_valid === 1 && this.soc >= 20 && this.precharging === 0 && (this.fault_mask & 0x8102) === 0;
+        }
+
+        async connect() {
+          this.connected = true;
+          this.fota_authed = false;
+          this.fota_started = false;
+          await this.emitText(
+            "[BOOT] AB2021J6 BA PowerBank MV1.0 SW=0100 rst=0x01\n" +
+            "[DBG] ble_debug_log_init: ring=2048B PB3=RELEASED\n" +
+            "[BMS] BQ4050 ready: V=13240mV SOC=82% Cells=[3310,3312,3309,3309]\n" +
+            "[NFC] FSV9510F ver=0x92 bus=1 mode=CARD_EMU\n" +
+            "[BLE] Advertising as BA-000001 (0xFF20 + 0xFF30)\n"
+          );
+          this.bgTimer = setInterval(() => {
+            if (this.connected && this.logStreamEn && !this.fota_started) {
+              const tick = Date.now() - this.bootTs;
+              this.emitText(`[BA_LOG] tick=${tick} V=${this.voltage_mv}mV I=${this.current_ma}mA SOC=${this.soc}% usb=${this.usb_en} led=${this.led_pct}%\n`);
+            }
+          }, 2500);
+        }
+
+        async disconnect(reason = "用户主动断开") {
+          this.connected = false;
+          this.fota_authed = false;
+          this.fota_started = false;
+          if (this.bgTimer) {
+            clearInterval(this.bgTimer);
+            this.bgTimer = null;
+          }
+          if (this.onDisconnect) this.onDisconnect(reason);
+        }
+
+        async emitText(txt) {
+          if (!this.connected) return;
+          const bytes = textEncoder.encode(txt);
+          for (let i = 0; i < bytes.length; i += 200) {
+            this.onNotify(bytes.subarray(i, i + 200));
+            await sleep(4);
+          }
+        }
+
+        async writeCli(payload) {
+          if (!this.connected) throw new Error("模拟设备未连接");
+          const cmd = new TextDecoder().decode(payload.subarray(0, CLI_MAX_BYTES)).trim();
+          if (!cmd) return;
+          const lower = cmd.toLowerCase();
+          const out = [`> ${cmd}`];
+
+          if (lower === "help" || lower === "?") {
+            out.push("CLI: help,status,bms,adc,nfc,pogo [force 0|force 1],lease [start|end],fault [clear],led <0-100>,usb <0|1|force 0|force 1>,ota [force 0|force 1],log <on|off|clear>,reboot");
+          } else if (lower === "status" || lower === "info") {
+            let tlm = 0x20;
+            if (this.usb_en) tlm |= 0x01;
+            if (this.pb7_on) tlm |= 0x02;
+            if (this.nfc_mode !== 0) tlm |= 0x04;
+            if (this.charging) tlm |= 0x08;
+            else if (this.usb_en || this.led_pct > 0) tlm |= 0x10;
+            if (this.bms_valid) tlm |= 0x40;
+            if (this.fault_mask) tlm |= 0x80;
+            this.app_state = this.fault_mask ? 4 : this.charging ? 2 : (this.usb_en || this.led_pct > 0) ? 3 : 1;
+            const utc = Math.floor(Date.now() / 1000);
+            const tick = Date.now() - this.bootTs;
+            out.push(`FW=${this.fw_ver.toString(16).toUpperCase().padStart(4, "0")} HW=${this.hw_ver} SN=${this.sn} MAC=${this.mac}`);
+            out.push(`app=${this.app_state} lease=${this.lease_state} fault=0x${this.fault_mask.toString(16).toUpperCase().padStart(4, "0")} tlm=0x${tlm.toString(16).toUpperCase().padStart(2, "0")} syslk=0x${this.sys_lock.toString(16).toUpperCase()} pmlk=0x${this.pm_lock.toString(16).toUpperCase()} utc=${utc} tick=${tick}`);
+          } else if (lower === "bms") {
+            out.push(`BMS ok=${this.bms_ok} valid=${this.bms_valid} V=${this.voltage_mv}mV I=${this.current_ma}mA T=${this.temp_01c}(0.1C) SOC=${this.soc}% SOH=${this.soh}%`);
+            out.push(`Cells=[${this.cells_mv.join(",")}] Cyc=${this.cycles} BatSta=0x${this.bat_status.toString(16).toUpperCase().padStart(4, "0")} PF=0x${this.pf_status.toString(16).toUpperCase()} PackSN=${this.pack_sn}`);
+          } else if (lower === "adc") {
+            out.push(`ADC rdy=${this.adc_ready} pogo=${this.pogo_mv}mV usb1=${this.usb1_mv}mV usb2=${this.usb2_mv}mV led=${this.led_ma}mA`);
+          } else if (lower === "nfc") {
+            const tag = this.nfc_type === 2 ? "C" : "F";
+            out.push(`NFC type=${this.nfc_type}(${tag}) bus=${this.nfc_bus} ver=0x${this.nfc_ver.toString(16).toUpperCase().padStart(2, "0")} mode=${this.nfc_mode} rf=${this.nfc_rf} act=${this.nfc_act} rx=${this.nfc_rx} tx=${this.nfc_tx} err=${this.nfc_err}`);
+          } else if (lower === "pogo" || lower.startsWith("pogo ")) {
+            const arg = lower.slice(4).trim();
+            if (!arg) {
+              out.push(`Pogo present=${this.pogo_present} V=${this.pogo_mv}mV PB7=${this.pb7_on} force=${this.pogo_force ? 1 : 0} chg=${this.charging} prechg=${this.precharging}`);
+            } else if (arg.startsWith("force ")) {
+              const fa = arg.slice(5).trim();
+              if (fa === "0" || fa === "1") {
+                const v = Number(fa);
+                if (v === 1) {
+                  this.pogo_force = true; this.usb_force = false; this.pb7_on = 1; this.charging = 1;
+                  this.usb_en = 0; this.usb1_mv = 0; this.usb2_mv = 0; this.led_pct = 0; this.led_ma = 0; this.pm_lock &= ~0x002;
+                } else {
+                  this.pogo_force = false; this.pb7_on = 0; this.charging = 0;
+                }
+                out.push(`pogo(force=${v}) pb7=${this.pb7_on} pin=${this.pb7_on} DIR=0x0000 DE=0x0287 FEN=0x0000`);
+              } else out.push("Usage: pogo [force 0|force 1]");
+            } else out.push("Usage: pogo [force 0|force 1]");
+          } else if (lower === "lease" || lower.startsWith("lease ")) {
+            const arg = lower.slice(5).trim();
+            const utc = Math.floor(Date.now() / 1000);
+            if (!arg) {
+              out.push(`Lease st=${this.lease_state} agent=${this.agent_id} start=${this.lease_start} end=${this.lease_end} utc=${utc}(v=1) evt=${this.evt_seq} ack=${this.ack_seq}`);
+            } else if (arg === "start") {
+              const rc = this.lease_state === 3 ? 5 : 0;
+              if (rc === 0 && this.lease_state !== 1) {
+                this.lease_state = 1; this.agent_id = 9999; this.lease_start = utc; this.lease_end = utc + 86400; this.evt_seq++; this.usb_en = 1;
+              }
+              out.push(`lease(start) rc=${rc} st=${this.lease_state}`);
+              out.push(`Lease st=${this.lease_state} agent=${this.agent_id} start=${this.lease_start} end=${this.lease_end} utc=${utc}(v=1) evt=${this.evt_seq} ack=${this.ack_seq}`);
+            } else if (arg === "end") {
+              const rc = this.lease_state === 3 ? 5 : 0;
+              if (rc === 0 && this.lease_state !== 0) {
+                this.lease_state = 0; this.agent_id = 9999; this.lease_start = 0; this.lease_end = 0; this.evt_seq++;
+                this.usb_en = 0; this.led_pct = 0; this.led_ma = 0; this.pm_lock &= ~0x002;
+              }
+              out.push(`lease(end) rc=${rc} st=${this.lease_state}`);
+              out.push(`Lease st=${this.lease_state} agent=${this.agent_id} start=${this.lease_start} end=${this.lease_end} utc=${utc}(v=1) evt=${this.evt_seq} ack=${this.ack_seq}`);
+            } else out.push("Usage: lease [start|end]");
+          } else if (lower === "fault" || lower.startsWith("fault ")) {
+            const arg = lower.slice(5).trim();
+            if (!arg) out.push(`Fault=0x${this.fault_mask.toString(16).toUpperCase().padStart(4, "0")} USB=${this.usb_en} LED=${this.led_pct}% PB7=${this.pb7_on}`);
+            else if (arg === "clear") {
+              this.fault_mask &= ~(0x0004 | 0x0008 | 0x0040);
+              out.push(`Fault cleared -> 0x${this.fault_mask.toString(16).toUpperCase().padStart(4, "0")}`);
+            } else out.push("Usage: fault [clear]");
+          } else if (lower.startsWith("led ")) {
+            const arg = lower.slice(3).trim();
+            if (/^\d+$/.test(arg) && Number(arg) <= 100) {
+              const v = Number(arg);
+              let rc = 0;
+              if (this.lease_state !== 1 || this.charging || (this.fault_mask & 0x0040)) rc = 5;
+              else {
+                this.led_pct = v; this.led_ma = v * 5;
+                if (v > 0) this.pm_lock |= 0x002; else this.pm_lock &= ~0x002;
+              }
+              out.push(`led(${v}) rc=${rc} cur=${this.led_pct}%`);
+            } else out.push("Usage: led <0-100>");
+          } else if (lower.startsWith("usb ")) {
+            const arg = lower.slice(3).trim();
+            if (arg.startsWith("force ")) {
+              const fa = arg.slice(5).trim();
+              if (fa === "0" || fa === "1") {
+                const v = Number(fa);
+                this.usb_force = v === 1;
+                if (v === 1) { this.pogo_force = false; this.pb7_on = 0; this.charging = 0; }
+                this.usb_en = v; this.usb1_mv = v ? 5012 : 0; this.usb2_mv = v ? 5008 : 0;
+                out.push(`usb(force=${v}) pb9=${this.usb_en} pin=${this.usb_en} DIR=0x0000 DE=0x0207 FEN=0x0000 RTC8=0x00000002`);
+              } else out.push("Usage: usb <0|1|force 0|force 1>");
+            } else if (arg === "0" || arg === "1") {
+              const v = Number(arg);
+              let rc = 0;
+              if (v === 1 && (this.lease_state !== 1 || this.charging || (this.fault_mask & 0x000c))) rc = 5;
+              else { this.usb_en = v; this.usb1_mv = v ? 5012 : 0; this.usb2_mv = v ? 5008 : 0; }
+              out.push(`usb(${v}) rc=${rc} pb9=${this.usb_en}`);
+            } else out.push("Usage: usb <0|1|force 0|force 1>");
+          } else if (lower === "ota" || lower.startsWith("ota ")) {
+            const arg = lower.slice(3).trim();
+            if (!arg) {
+              out.push(`OTA allowed=${this.otaAllowed() ? 1 : 0} force=${this.ota_force ? 1 : 0} bms_valid=${this.bms_valid} soc=${this.soc}% fault=0x${this.fault_mask.toString(16).toUpperCase().padStart(4, "0")}`);
+            } else if (arg.startsWith("force ")) {
+              const fa = arg.slice(5).trim();
+              if (fa === "0" || fa === "1") {
+                const v = Number(fa);
+                this.ota_force = v === 1;
+                out.push(`ota(force=${v}) allowed=${this.otaAllowed() ? 1 : 0} fault=0x${this.fault_mask.toString(16).toUpperCase().padStart(4, "0")}`);
+              } else out.push("Usage: ota [force 0|force 1]");
+            } else out.push("Usage: ota [force 0|force 1]");
+          } else if (lower.startsWith("log ")) {
+            const arg = lower.slice(3).trim();
+            if (arg === "on") { this.logStreamEn = true; out.push("BA_LOG ON"); }
+            else if (arg === "off") { this.logStreamEn = false; out.push("BA_LOG OFF (CLI echo active)"); }
+            else if (arg === "clear") { out.push("Log ring cleared"); }
+            else out.push(`Usage: log <on|off|clear> (cur=${this.logStreamEn ? 1 : 0})`);
+          } else if (lower === "reboot") {
+            out.push("Rebooting...");
+            await this.emitText(out.join("\n") + "\n");
+            setTimeout(() => this.disconnect("设备执行 reboot 软复位"), 300);
+            return;
+          } else {
+            out.push(`Unknown cmd '${cmd}' (try 'help')`);
+          }
+          await this.emitText(out.join("\n") + "\n");
+        }
+
+        async emitFotaStatus(code) {
+          const pkt = new Uint8Array([FOT_NOTIFY_STA, this.fota_seq & 0xff, code & 0xff]);
+          this.fota_seq = (this.fota_seq + 1) & 0xff;
+          if (this.connected) this.onFotaNotify(pkt);
+        }
+
+        async writeFota(payload) {
+          if (!this.connected) throw new Error("模拟设备未连接");
+          if (!this.fota_authed) {
+            if (payload.length === FOTA_AUTH_KEY.length && FOTA_AUTH_KEY.every((v, i) => payload[i] === v)) {
+              this.fota_authed = true; this.fota_seq = 0; this.fota_remote_seq = 0;
+              this.fota_started = false; this.fota_remain = 0;
+            }
+            return;
+          }
+          if (payload.length < 2) return;
+          if (payload[1] !== (this.fota_remote_seq & 0xff)) {
+            await this.emitFotaStatus(FOT_ERR_SEQ);
+            this.fota_authed = false; this.fota_started = false;
+            return;
+          }
+          this.fota_remote_seq = (this.fota_remote_seq + 1) & 0xff;
+          const cmd = payload[0];
+          const dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+
+          if (cmd === FOT_GET_INFO && payload.length >= 3) {
+            const sub = payload[2];
+            if (sub === INFO_DEV_VER) {
+              const buf = new ArrayBuffer(5);
+              const r = new DataView(buf);
+              r.setUint8(0, FOT_GET_INFO); r.setUint8(1, this.fota_seq & 0xff); r.setUint8(2, INFO_DEV_VER);
+              r.setUint16(3, this.fota_dev_ver, true);
+              this.fota_seq = (this.fota_seq + 1) & 0xff;
+              this.onFotaNotify(new Uint8Array(buf));
+            } else if (sub === INFO_UPDATE_REQ && payload.length >= 9) {
+              const remoteVer = dv.getUint16(3, true);
+              const fileHash = dv.getUint32(5, true);
+              const allowed = this.otaAllowed();
+              let addr = 0;
+              if (allowed) {
+                this.fota_started = true; this.sys_lock |= 0x1; this.pm_lock |= 0x040;
+                this.led_pct = 0; this.led_ma = 0;
+                if (fileHash !== 0xffffffff && this.fota_stored_ver === remoteVer && this.fota_stored_hash === fileHash) {
+                  addr = this.fota_cur_addr;
+                } else {
+                  this.fota_stored_ver = remoteVer; this.fota_stored_hash = fileHash; this.fota_cur_addr = 0;
+                }
+              }
+              const pktLen = 244;
+              const buf = new ArrayBuffer(14);
+              const r = new DataView(buf);
+              r.setUint8(0, FOT_GET_INFO); r.setUint8(1, this.fota_seq & 0xff); r.setUint8(2, INFO_UPDATE_REQ);
+              r.setUint32(3, addr, true); r.setUint32(7, FOT_BLOCK_LEN, true); r.setUint16(11, pktLen, true);
+              r.setUint8(13, allowed ? 1 : 0);
+              this.fota_seq = (this.fota_seq + 1) & 0xff;
+              this.onFotaNotify(new Uint8Array(buf));
+            }
+          } else if (cmd === FOT_OUT_DATA_START && payload.length >= 10) {
+            if (this.fota_remain) {
+              await this.emitFotaStatus(FOT_ERR_DATA_LEN);
+              this.fota_authed = false; this.fota_started = false;
+              return;
+            }
+            const totalLen = dv.getUint32(6, true);
+            const chunkLen = payload.length - 10;
+            if (totalLen > FOT_BLOCK_LEN || chunkLen > totalLen) {
+              await this.emitFotaStatus(FOT_ERR_DATA_LEN);
+              this.fota_authed = false; this.fota_started = false;
+              return;
+            }
+            this.fota_total_len = totalLen;
+            this.fota_remain = totalLen - chunkLen;
+            if (this.fota_remain === 0) await this.finishBlock();
+          } else if (cmd === FOT_OUT_DATA_CONTINUE) {
+            const take = Math.min(payload.length - 2, this.fota_remain);
+            this.fota_remain -= take;
+            if (this.fota_remain === 0) await this.finishBlock();
+          }
+        }
+
+        async finishBlock() {
+          this.fota_cur_addr += this.fota_total_len;
+          const isLast = this.fota_total_len < FOT_BLOCK_LEN || (this.fota_expected_size > 0 && this.fota_cur_addr >= this.fota_expected_size);
+          if (isLast) {
+            this.fota_dev_ver = this.fota_stored_ver;
+            this.fota_cur_addr = 0;
+            this.fota_started = false;
+            this.sys_lock &= ~0x1;
+            this.pm_lock &= ~0x040;
+            await this.emitFotaStatus(FOT_UPDATE_DONE);
+            setTimeout(() => this.disconnect("FOTA 升级完成，设备正在复位"), 300);
+          } else {
+            await this.emitFotaStatus(0x00);
+          }
+        }
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* 3. Application State & DOM Bindings                                */
+      /* ------------------------------------------------------------------ */
+      const $ = (id) => document.getElementById(id);
+
+      const app = {
+        connected: false,
+        isDemo: false,
+        fotaAvailable: false,
+        otaActive: false,
+        otaCancelFlag: false,
+        otaFileData: null,
+
+        device: null,
+        server: null,
+        ch31: null,
+        ch32: null,
+        ch15: null,
+        ch14: null,
+        mock: null,
+
+        txQueue: Promise.resolve(),
+        fotaAuthed: false,
+        fotaSeq: 0,
+        fotaWaiters: [],
+
+        lineBuffer: new LineBuffer(),
+        state: createDeviceState(),
+        logRecords: [],
+        cmdHistory: [],
+        cmdHistoryIdx: -1,
+        pollTimer: null,
+        activeTab: "overview",
+      };
+
+      /* Check Web Bluetooth environment */
+      function checkEnv() {
+        const banner = $("envBanner");
+        const txt = $("envBannerText");
+        if (!window.isSecureContext) {
+          txt.textContent = "当前页面未处于 HTTPS 或 localhost 安全上下文，浏览器会禁用 Web Bluetooth；可直接使用「模拟设备」，或部署到 HTTPS (如 Cloudflare Pages) 后连接实板。";
+          banner.classList.remove("hidden");
+        } else if (!navigator.bluetooth) {
+          txt.textContent = "当前浏览器不支持 Web Bluetooth（如 iOS Safari）；电脑/Android 请使用 Chrome 或 Edge，iPhone/iPad 请使用 App Store 免费应用 Bluefy。仍可点击「模拟设备」体验全部功能。";
+          banner.classList.remove("hidden");
+        }
+      }
+
+      /* Console logging */
+      function nowTsStr() {
+        const d = new Date();
+        const p = (n, w = 2) => String(n).padStart(w, "0");
+        return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+      }
+
+      function matchesFilter(tag, text) {
+        if ($("cliOnlyChk").checked && tag === "log") return false;
+        const needle = $("filterInput").value.trim().toLowerCase();
+        if (needle && !text.toLowerCase().includes(needle)) return false;
+        return true;
+      }
+
+      function createLogLineEl(ts, tag, text) {
+        const div = document.createElement("span");
+        div.className = "log-line";
+        if ($("tsChk").checked) {
+          const tsSpan = document.createElement("span");
+          tsSpan.className = "log-ts";
+          tsSpan.textContent = `[${ts}] `;
+          div.appendChild(tsSpan);
+        }
+        const msgSpan = document.createElement("span");
+        msgSpan.className = `tag-${tag}`;
+        msgSpan.textContent = text;
+        div.appendChild(msgSpan);
+        return div;
+      }
+
+      function appendConsole(tag, text) {
+        const ts = nowTsStr();
+        app.logRecords.push({ ts, tag, text });
+        if (app.logRecords.length > MAX_CONSOLE_LINES) app.logRecords.shift();
+
+        if (window.innerWidth < 1024 && app.activeTab !== "terminal") {
+          $("termUnreadDot").classList.remove("hidden");
+        }
+        if ($("pauseScrollChk").checked || !matchesFilter(tag, text)) return;
+
+        const scr = $("consoleScreen");
+        if (scr.childElementCount >= MAX_CONSOLE_LINES) scr.removeChild(scr.firstChild);
+        scr.appendChild(createLogLineEl(ts, tag, text));
+        if ($("autoScrollChk").checked) scr.scrollTop = scr.scrollHeight;
+      }
+
+      function redrawConsole() {
+        const scr = $("consoleScreen");
+        scr.textContent = "";
+        const frag = document.createDocumentFragment();
+        for (const rec of app.logRecords) {
+          if (matchesFilter(rec.tag, rec.text)) {
+            frag.appendChild(createLogLineEl(rec.ts, rec.tag, rec.text));
+          }
+        }
+        scr.appendChild(frag);
+        if ($("autoScrollChk").checked) scr.scrollTop = scr.scrollHeight;
+      }
+
+      /* Connection UI helpers */
+      function setConnState(state, text) {
+        const badge = $("connBadge");
+        badge.className = "status-pill";
+        if (state === "connecting") {
+          badge.classList.add("connecting");
+          badge.textContent = text || "连接中...";
+          $("connectBtn").textContent = "断开";
+          $("connectBtn").classList.remove("btn-primary");
+          setStyleText("ota_svc", "连接中...", "val-warn");
+        } else if (state === "connected") {
+          badge.classList.add("connected");
+          badge.textContent = text;
+          $("connectBtn").textContent = "断开";
+          $("connectBtn").classList.remove("btn-primary");
+          if (app.fotaAvailable) setStyleText("ota_svc", "0xFF12 就绪 (0xFF15/0xFF14)", "val-ok");
+          else setStyleText("ota_svc", "未发现 0xFF12 服务", "val-err");
+          $("ota_ver").textContent = "--";
+        } else {
+          badge.textContent = "未连接";
+          $("connectBtn").textContent = "连接设备";
+          $("connectBtn").classList.add("btn-primary");
+          setStyleText("ota_svc", "未连接", "val-muted");
+          setStyleText("ota_gate", "未查询", "val-muted");
+          setOtaRunningUi(false);
+        }
+      }
+
+      function setStyleText(id, text, cls) {
+        const el = $(id);
+        el.textContent = text;
+        el.className = `kv-v ${cls || ""}`;
+      }
+
+      function handleRxBytes(u8) {
+        const lines = app.lineBuffer.feed(u8);
+        let dirty = false;
+        for (const line of lines) {
+          const parsed = parseLine(line, app.state);
+          if (parsed.updated) dirty = true;
+          const tagMap = {
+            echo: "echo", error: "error", control: "ok",
+            fault: (app.state.fault_mask || 0) ? "warn" : "ok",
+          };
+          appendConsole(tagMap[parsed.kind] || "log", parsed.raw);
+          if (parsed.hint) appendConsole("warn", `  ↳ [解析提示] ${parsed.hint}`);
+        }
+        if (dirty) refreshDashboard();
+      }
+
+      /* Connect / Disconnect */
+      async function connectRealBle() {
+        if (!navigator.bluetooth) {
+          alert("当前浏览器不支持 Web Bluetooth，请使用电脑/Android 版 Chrome/Edge，或 iPhone 上的 Bluefy；也可先点击「模拟设备」体验。");
+          return;
+        }
+        const prefix = $("prefixInput").value.trim();
+        const showAll = $("showAllChk").checked;
+        const optServices = [UUID_SERVICE_FF30, UUID_SERVICE_FF12, UUID_SERVICE_FF20];
+        const reqOpts = showAll || !prefix
+          ? { acceptAllDevices: true, optionalServices: optServices }
+          : { filters: [{ namePrefix: prefix }], optionalServices: optServices };
+
+        try {
+          setConnState("connecting", "选择设备...");
+          const dev = await navigator.bluetooth.requestDevice(reqOpts);
+          await disconnectAll(true);
+
+          app.device = dev;
+          app.isDemo = false;
+          setConnState("connecting", `连接 ${dev.name || "设备"}...`);
+          dev.addEventListener("gattserverdisconnected", onUnexpectedDisconnect);
+
+          const server = await dev.gatt.connect();
+          app.server = server;
+
+          const svc30 = await server.getPrimaryService(UUID_SERVICE_FF30);
+          app.ch31 = await svc30.getCharacteristic(UUID_CHAR_FF31);
+          app.ch32 = await svc30.getCharacteristic(UUID_CHAR_FF32);
+          app.ch32.addEventListener("characteristicvaluechanged", (e) => {
+            const dv = e.target.value;
+            handleRxBytes(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+          });
+          await app.ch32.startNotifications();
+
+          app.fotaAvailable = false;
+          try {
+            const svc12 = await server.getPrimaryService(UUID_SERVICE_FF12);
+            app.ch15 = await svc12.getCharacteristic(UUID_CHAR_FF15);
+            app.ch14 = await svc12.getCharacteristic(UUID_CHAR_FF14);
+            app.ch14.addEventListener("characteristicvaluechanged", (e) => {
+              const dv = e.target.value;
+              onFotaNotifyBytes(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+            });
+            await app.ch14.startNotifications();
+            app.fotaAvailable = true;
+          } catch (_) {
+            app.ch15 = null;
+            app.ch14 = null;
+          }
+
+          app.connected = true;
+          app.fotaAuthed = false;
+          app.fotaSeq = 0;
+          app.lineBuffer.reset();
+          app.state = createDeviceState();
+          refreshDashboard();
+          setConnState("connected", `已连接 [BLE] ${dev.name || "BA"}`);
+          appendConsole("sys", `已连接 ${dev.name || dev.id}${app.fotaAvailable ? "（已就绪 0xFF30 + 0xFF12）" : "（仅 0xFF30）"}`);
+          setTimeout(() => sendBatch(QUICK_REFRESH_COMMANDS), 220);
+        } catch (err) {
+          if (err && err.name === "NotFoundError") {
+            appendConsole("sys", "已取消选择蓝牙设备");
+          } else {
+            appendConsole("error", `BLE 连接失败: ${err ? err.message : err}`);
+          }
+          await disconnectAll(true);
+        }
+      }
+
+      async function connectDemo() {
+        await disconnectAll(true);
+        app.isDemo = true;
+        app.fotaAvailable = true;
+        app.fotaAuthed = false;
+        app.fotaSeq = 0;
+        app.lineBuffer.reset();
+        app.state = createDeviceState();
+        refreshDashboard();
+
+        app.mock = new MockBleDevice(
+          (bytes) => handleRxBytes(bytes),
+          (bytes) => onFotaNotifyBytes(bytes),
+          (reason) => {
+            if (app.connected) {
+              app.connected = false;
+              app.fotaAvailable = false;
+              setConnState("disconnected");
+              appendConsole("warn", `连接断开: ${reason}`);
+            }
+          }
+        );
+        app.connected = true;
+        setConnState("connected", "已连接 [模拟] MTU=247");
+        await app.mock.connect();
+        appendConsole("sys", "已连接本地模拟设备 (0xFF30 + 0xFF12)");
+        setTimeout(() => sendBatch(QUICK_REFRESH_COMMANDS), 200);
+      }
+
+      async function disconnectAll(silent = false) {
+        app.otaCancelFlag = true;
+        app.connected = false;
+        app.fotaAvailable = false;
+        app.fotaAuthed = false;
+        app.fotaSeq = 0;
+        rejectAllFotaWaiters(new Error("连接已断开"));
+
+        if (app.mock) {
+          const m = app.mock;
+          app.mock = null;
+          m.onDisconnect = null;
+          await m.disconnect("用户断开");
+        }
+        if (app.device) {
+          app.device.removeEventListener("gattserverdisconnected", onUnexpectedDisconnect);
+          if (app.device.gatt && app.device.gatt.connected) {
+            try { app.device.gatt.disconnect(); } catch (_) {}
+          }
+        }
+        app.device = null; app.server = null; app.ch31 = null; app.ch32 = null; app.ch15 = null; app.ch14 = null;
+        setConnState("disconnected");
+        if (!silent) appendConsole("sys", "已断开连接");
+      }
+
+      function onUnexpectedDisconnect() {
+        app.connected = false;
+        app.fotaAvailable = false;
+        app.otaCancelFlag = true;
+        rejectAllFotaWaiters(new Error("BLE 连接已断开"));
+        app.ch31 = null; app.ch32 = null; app.ch15 = null; app.ch14 = null;
+        setConnState("disconnected");
+        appendConsole("warn", "BLE 连接已断开");
+      }
+
+      /* Serialized TX for CLI (0xFF31) */
+      function sendCommand(cmd) {
+        if (!app.connected) {
+          appendConsole("warn", `未连接设备，无法发送 '${cmd}'`);
+          return Promise.resolve();
+        }
+        let encoded;
+        try {
+          encoded = encodeCliCommand(cmd);
+        } catch (err) {
+          appendConsole("error", err.message);
+          return Promise.resolve();
+        }
+        if (encoded.trimmed) {
+          appendConsole("warn", `指令超过 ${CLI_MAX_BYTES} 字节，已自动安全截断`);
+        }
+        app.txQueue = app.txQueue.then(async () => {
+          if (!app.connected) return;
+          if (app.isDemo && app.mock) {
+            await app.mock.writeCli(encoded.bytes);
+          } else if (app.ch31) {
+            const withRsp = $("writeRspChk").checked;
+            if (withRsp && app.ch31.properties.write) {
+              await app.ch31.writeValueWithResponse(encoded.bytes);
+            } else if (app.ch31.properties.writeWithoutResponse) {
+              await app.ch31.writeValueWithoutResponse(encoded.bytes);
+            } else {
+              await app.ch31.writeValue(encoded.bytes);
+            }
+          }
+        }).catch((err) => {
+          appendConsole("error", `发送 '${cmd}' 失败: ${err ? err.message : err}`);
+        });
+        return app.txQueue;
+      }
+
+      async function sendBatch(cmds, delayMs = 110) {
+        if (!app.connected) {
+          appendConsole("warn", "未连接设备，请先连接后再执行批量操作");
+          return;
+        }
+        for (const c of cmds) {
+          if (!app.connected) break;
+          await sendCommand(c);
+          await sleep(delayMs);
+        }
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* 4. FOTA (0xFF12) Engine                                            */
+      /* ------------------------------------------------------------------ */
+      function onFotaNotifyBytes(raw) {
+        const notif = parseFotaNotify(raw);
+        for (let i = 0; i < app.fotaWaiters.length; i++) {
+          const w = app.fotaWaiters[i];
+          if (w.kinds.has(notif.kind)) {
+            app.fotaWaiters.splice(i, 1);
+            clearTimeout(w.timer);
+            w.resolve(notif);
+            return;
+          }
+        }
+      }
+
+      function rejectAllFotaWaiters(err) {
+        while (app.fotaWaiters.length) {
+          const w = app.fotaWaiters.shift();
+          clearTimeout(w.timer);
+          w.reject(err);
+        }
+      }
+
+      function waitFotaNotify(kinds, timeoutMs = 8000) {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            const idx = app.fotaWaiters.findIndex((x) => x.resolve === resolve);
+            if (idx !== -1) app.fotaWaiters.splice(idx, 1);
+            reject(new Error(`等待设备 FOTA 应答超时 (${(timeoutMs / 1000).toFixed(1)}s)`));
+          }, timeoutMs);
+          app.fotaWaiters.push({ kinds: new Set(kinds), resolve, reject, timer });
+        });
+      }
+
+      async function fotaWrite(bytes) {
+        if (!app.connected) throw new Error("设备已断开");
+        if (app.isDemo && app.mock) {
+          await app.mock.writeFota(bytes);
+        } else if (app.ch15) {
+          if (app.ch15.properties.writeWithoutResponse) await app.ch15.writeValueWithoutResponse(bytes);
+          else await app.ch15.writeValueWithResponse(bytes);
+        } else {
+          throw new Error("无可用 FOTA 写入特征 0xFF15");
+        }
+      }
+
+      async function fotaEnsureAuth() {
+        if (app.fotaAuthed) return;
+        await fotaWrite(FOTA_AUTH_KEY);
+        await sleep(60);
+        app.fotaAuthed = true;
+        app.fotaSeq = 0;
+      }
+
+      async function fotaQueryVersion() {
+        if (!app.connected || !app.fotaAvailable) {
+          alert("请先连接支持 0xFF12 FOTA 服务的设备。");
+          return;
+        }
+        try {
+          await fotaEnsureAuth();
+          const pkt = buildGetDevVerPkt(app.fotaSeq);
+          app.fotaSeq = (app.fotaSeq + 1) & 0xff;
+          const p = waitFotaNotify(["dev_ver", "status"], 5000);
+          await fotaWrite(pkt);
+          const rsp = await p;
+          if (rsp.kind === "status") {
+            const [name, desc] = FOTA_STATUS_CODES[rsp.status] || [`0x${rsp.status.toString(16)}`, "未知"];
+            app.fotaAuthed = false;
+            appendConsole("error", `查询 FOTA 版本返回状态 ${name}: ${desc}`);
+            return;
+          }
+          const vstr = formatFotaVersion(rsp.dev_ver || 0);
+          $("ota_ver").textContent = vstr;
+          $("ota_ver").className = "kv-v val-ok";
+          appendConsole("sys", `[FOTA] 设备当前版本: ${vstr}`);
+        } catch (err) {
+          app.fotaAuthed = false;
+          appendConsole("error", `查询 FOTA 版本失败: ${err.message}`);
+        }
+      }
+
+      function setOtaRunningUi(active) {
+        app.otaActive = active;
+        $("otaStartBtn").disabled = active;
+        $("otaCancelBtn").disabled = !active;
+      }
+
+      function updateOtaProgress(sent, total, blk, pkt, speedKbps, stage) {
+        const pct = total > 0 ? (sent * 100) / total : 0;
+        $("otaProgFill").style.width = `${Math.min(100, pct).toFixed(1)}%`;
+        $("otaPctText").textContent = `${pct.toFixed(1)}%`;
+        $("otaMetrics").textContent = `${pct.toFixed(1)}%  |  ${sent} / ${total} B  |  blk=${blk}B pkt=${pkt}B  |  ${speedKbps.toFixed(2)} KB/s`;
+        $("otaStage").textContent = stage;
+      }
+
+      async function startFotaUpgrade() {
+        if (!app.connected || !app.fotaAvailable) {
+          alert("当前未连接设备或设备未暴露 0xFF12 服务。");
+          return;
+        }
+        if (!app.otaFileData || app.otaFileData.length === 0) {
+          alert("请先选择一个 .fot 升级包文件。");
+          return;
+        }
+        if (app.otaFileData.length > FOT_MAX_PACK_SIZE) {
+          alert(`升级包超过 ${FOT_MAX_PACK_SIZE} 字节 (200 KB) 上限。`);
+          return;
+        }
+        if (app.state.ota_allowed === 0 && !app.state.ota_force) {
+          const ok = confirm("当前查询到设备 OTA allowed=0（常见于无电池台架仅 13V 供电）。\n\n建议先点击「强制放行 (ota force 1)」后再开始升级。\n是否仍要强行尝试下发握手包？");
+          if (!ok) return;
+        }
+        let remoteVer;
+        try {
+          remoteVer = parseFotaVersionInput($("otaTargetVer").value);
+        } catch (err) {
+          alert(err.message);
+          return;
+        }
+
+        const fileData = app.otaFileData;
+        const total = fileData.length;
+        const delayMs = Number($("otaDelaySel").value) || 8;
+        const resume = $("otaResumeChk").checked;
+        if (app.isDemo && app.mock) app.mock.fota_expected_size = total;
+
+        app.otaCancelFlag = false;
+        setOtaRunningUi(true);
+        $("otaStage").className = "kv-v";
+        updateOtaProgress(0, total, FOT_BLOCK_LEN, 20, 0, "握手鉴权与版本协商...");
+        appendConsole("sys", `[FOTA] 开始升级: ${total} B, 目标版本=0x${remoteVer.toString(16).toUpperCase().padStart(4, "0")}`);
+
+        const startTs = performance.now();
+        try {
+          await fotaEnsureAuth();
+
+          const verPkt = buildGetDevVerPkt(app.fotaSeq);
+          app.fotaSeq = (app.fotaSeq + 1) & 0xff;
+          const verPromise = waitFotaNotify(["dev_ver", "status"], 5000);
+          await fotaWrite(verPkt);
+          const verRsp = await verPromise;
+          if (verRsp.kind === "status") {
+            const [n, d] = FOTA_STATUS_CODES[verRsp.status] || [`0x${verRsp.status.toString(16)}`, "失败"];
+            throw new Error(`${n}: ${d}`);
+          }
+          $("ota_ver").textContent = formatFotaVersion(verRsp.dev_ver || 0);
+          $("ota_ver").className = "kv-v val-ok";
+
+          const fileHash = resume ? calcFotaHash(fileData) : 0xffffffff;
+          const reqPkt = buildUpdateReqPkt(app.fotaSeq, remoteVer, fileHash);
+          app.fotaSeq = (app.fotaSeq + 1) & 0xff;
+          const reqPromise = waitFotaNotify(["update_req", "status"], 6000);
+          await fotaWrite(reqPkt);
+          const reqRsp = await reqPromise;
+          if (reqRsp.kind === "status") {
+            const [n, d] = FOTA_STATUS_CODES[reqRsp.status] || [`0x${reqRsp.status.toString(16)}`, "失败"];
+            throw new Error(`${n}: ${d}`);
+          }
+          if (!reqRsp.need_update) {
+            throw new Error("设备拒绝 OTA 升级 (need_update=0)：请确认电池有效且 SOC>=20%，或无电池调试时先执行 ota force 1");
+          }
+
+          let addr = reqRsp.addr || 0;
+          const blockLen = Math.min(FOT_BLOCK_LEN, reqRsp.block_len || FOT_BLOCK_LEN);
+          const pktLen = Math.max(12, Math.min(reqRsp.packet_len || 20, FOT_BLOCK_LEN + 10));
+          appendConsole("sys", `[FOTA] 握手成功: start_addr=0x${addr.toString(16).toUpperCase()}, block=${blockLen}B, pkt=${pktLen}B, hash=0x${fileHash.toString(16).toUpperCase().padStart(8, "0")}`);
+          if (addr >= total) addr = 0;
+
+          let offset = addr;
+          const txStart = performance.now();
+          while (offset < total) {
+            if (app.otaCancelFlag || !app.connected) throw new Error("用户中止或连接已断开");
+            const chunk = fileData.subarray(offset, offset + blockLen);
+            const built = buildBlockPackets(app.fotaSeq, offset, chunk, pktLen);
+            app.fotaSeq = built.nextSeq;
+
+            const stPromise = waitFotaNotify(["status"], 10000);
+            for (const pkt of built.packets) {
+              if (app.otaCancelFlag || !app.connected) throw new Error("用户中止或连接已断开");
+              await fotaWrite(pkt);
+              if (delayMs > 0) await sleep(delayMs);
+            }
+
+            let stRsp = await stPromise;
+            while (stRsp.status === FOT_UPDATE_PAUSE || stRsp.status === FOT_UPDATE_CONTINUE) {
+              if (stRsp.status === FOT_UPDATE_PAUSE) {
+                updateOtaProgress(offset, total, blockLen, pktLen, 0, "设备暂停中 (FOT_UPDATE_PAUSE)...");
+              }
+              stRsp = await waitFotaNotify(["status"], 10000);
+            }
+
+            if (stRsp.status === FOT_UPDATE_DONE) {
+              const elapsed = Math.max(0.001, (performance.now() - startTs) / 1000);
+              const speed = ((total - addr) / 1024) / elapsed;
+              app.fotaAuthed = false;
+              updateOtaProgress(total, total, blockLen, pktLen, speed, "校验通过，等待设备重启...");
+              const msg = `OTA 升级成功 (${total} B, 耗时 ${elapsed.toFixed(1)}s, ${speed.toFixed(2)} KB/s)！设备将在约 3 秒后自动复位生效`;
+              $("otaStage").textContent = msg;
+              $("otaStage").className = "kv-v val-ok";
+              appendConsole("ok", `[FOTA] ${msg}`);
+              setOtaRunningUi(false);
+              return;
+            }
+            if (stRsp.status !== 0x00) {
+              const [n, d] = FOTA_STATUS_CODES[stRsp.status] || [`0x${stRsp.status.toString(16)}`, "未知"];
+              throw new Error(`块 0x${offset.toString(16).toUpperCase()} 失败 — ${n} (0x${stRsp.status.toString(16).toUpperCase().padStart(2, "0")}): ${d}`);
+            }
+
+            offset += chunk.length;
+            const elapsedTx = Math.max(0.001, (performance.now() - txStart) / 1000);
+            const speed = ((offset - addr) / 1024) / elapsedTx;
+            updateOtaProgress(offset, total, blockLen, pktLen, speed, `正在写入块 0x${offset.toString(16).toUpperCase()}...`);
+          }
+        } catch (err) {
+          app.fotaAuthed = false;
+          $("otaStage").textContent = err.message;
+          $("otaStage").className = "kv-v val-err";
+          appendConsole("error", `[FOTA] ${err.message}`);
+          setOtaRunningUi(false);
+        }
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* 5. Dashboard Rendering                                             */
+      /* ------------------------------------------------------------------ */
+      function setAdcVoltage(id, mv, ov, uv) {
+        if (mv === null || mv === undefined) { setStyleText(id, "--", "val-muted"); return; }
+        if (mv > ov) setStyleText(id, `${(mv / 1000).toFixed(2)} V (${mv} mV) [OV!]`, "val-err");
+        else if (uv !== null && mv > 0 && mv < uv) setStyleText(id, `${(mv / 1000).toFixed(2)} V (${mv} mV) [UV]`, "val-warn");
+        else if (mv > 0) setStyleText(id, `${(mv / 1000).toFixed(2)} V (${mv} mV)`, "val-ok");
+        else setStyleText(id, "0 mV", "val-muted");
+      }
+
+      function refreshDashboard() {
+        const s = app.state;
+        setStyleText("ov_fw", formatFwVer(s.fw_ver), s.fw_ver ? "" : "val-muted");
+        setStyleText("ov_hw", s.hw_ver !== null ? `HW v${s.hw_ver}` : "--", s.hw_ver !== null ? "" : "val-muted");
+        setStyleText("ov_sn", s.sn || "--", s.sn ? "" : "val-muted");
+        setStyleText("ov_mac", formatMac(s.mac), s.mac ? "" : "val-muted");
+
+        if (s.app_state === null) setStyleText("ov_app", "--", "val-muted");
+        else {
+          const [en, desc] = decodeEnum(s.app_state, APP_STATES);
+          setStyleText("ov_app", `${s.app_state} · ${desc} (${en})`, s.app_state === 4 ? "val-err" : s.app_state >= 1 && s.app_state <= 3 ? "val-ok" : "");
+        }
+
+        if (s.lease_state === null) setStyleText("ov_lease", "--", "val-muted");
+        else {
+          const [en, desc] = decodeEnum(s.lease_state, LEASE_STATES);
+          setStyleText("ov_lease", `${s.lease_state} · ${desc} (${en})`, s.lease_state === 1 ? "val-ok" : s.lease_state >= 2 ? "val-err" : "val-warn");
+        }
+
+        setStyleText("ov_tick", formatUptimeMs(s.tick), s.tick !== null ? "" : "val-muted");
+        setStyleText("ov_utc", formatUtc(s.utc), s.utc === 0 ? "val-warn" : s.utc ? "val-ok" : "val-muted");
+
+        if (s.fault_mask === null) setStyleText("ov_fault", "--", "val-muted");
+        else if (s.fault_mask === 0) setStyleText("ov_fault", "0x0000 (无故障)", "val-ok");
+        else setStyleText("ov_fault", formatBitmaskSummary(s.fault_mask, FAULT_BITS), "val-err");
+
+        setStyleText("ov_pmlk", formatBitmaskSummary(s.pm_lock, PMLK_BITS), s.pm_lock ? "val-warn" : s.pm_lock === 0 ? "val-ok" : "val-muted");
+        setStyleText("ov_syslk", formatBitmaskSummary(s.sys_lock, SYSLK_BITS), s.sys_lock ? "val-warn" : s.sys_lock === 0 ? "val-ok" : "val-muted");
+        setStyleText("ov_tlm", formatBitmaskSummary(s.tlm_flags, TLM_BITS), s.tlm_flags !== null ? "" : "val-muted");
+
+        /* Controls */
+        const ledRc = s.last_led_rc !== null ? ` rc=${s.last_led_rc}(${decodeEnum(s.last_led_rc, CMD_RC_CODES)[0]})` : "";
+        setStyleText("ctrl_led", `当前: ${s.led_pct !== null ? s.led_pct : "--"}%${ledRc}`, s.last_led_rc && s.last_led_rc !== 0 ? "val-err" : (s.led_pct || 0) > 0 ? "val-ok" : "");
+
+        const usbRc = s.last_usb_rc !== null ? ` rc=${s.last_usb_rc}(${decodeEnum(s.last_usb_rc, CMD_RC_CODES)[0]})` : "";
+        if (s.usb_en === null) setStyleText("ctrl_usb", `PB9=--${usbRc}`, "val-muted");
+        else if (s.usb_en === 1) setStyleText("ctrl_usb", `PB9=1 (输出开启)${usbRc}`, "val-ok");
+        else setStyleText("ctrl_usb", `PB9=0 (关闭)${usbRc}`, s.last_usb_rc && s.last_usb_rc !== 0 ? "val-err" : "");
+
+        if (s.pogo_pb7_on === null) setStyleText("ctrl_pogo", "PB7=--", "val-muted");
+        else if (s.pogo_force === 1) setStyleText("ctrl_pogo", `PB7=${s.pogo_pb7_on} (调试强开)`, "val-warn");
+        else if (s.pogo_pb7_on === 1) setStyleText("ctrl_pogo", "PB7=1 (充电开启)", "val-ok");
+        else setStyleText("ctrl_pogo", "PB7=0 (关闭)", "");
+
+        /* OTA Gate */
+        if (s.ota_allowed === null) setStyleText("ota_gate", "未查询", "val-muted");
+        else if (s.ota_force) setStyleText("ota_gate", "允许升级 (调试强开 force=1)", "val-warn");
+        else if (s.ota_allowed) setStyleText("ota_gate", "允许升级 (条件满足)", "val-ok");
+        else setStyleText("ota_gate", "被固件拦截 (可点“强制放行”)", "val-err");
+
+        /* BMS */
+        if (s.bms_ok === null) setStyleText("bms_comm", "--", "val-muted");
+        else if (s.bms_ok === 1 && s.bms_valid === 1) setStyleText("bms_comm", "正常 (数据有效)", "val-ok");
+        else if (s.bms_ok === 1) setStyleText("bms_comm", "通信中 (数据无效)", "val-warn");
+        else setStyleText("bms_comm", "未连接 (ok=0)", "val-err");
+
+        setStyleText("bms_sn", s.bms_pack_sn || "--", s.bms_pack_sn ? "" : "val-muted");
+        if (s.bms_voltage_mv === null) setStyleText("bms_vi", "--", "val-muted");
+        else if (s.bms_valid === 0) setStyleText("bms_vi", `未接电池 (${s.bms_voltage_mv} mV)`, "val-muted");
+        else setStyleText("bms_vi", `${(s.bms_voltage_mv / 1000).toFixed(2)} V / ${s.bms_current_ma} mA`, "");
+
+        if (s.bms_temp_01c === null) setStyleText("bms_temp", "--", "val-muted");
+        else if (s.bms_valid === 0) setStyleText("bms_temp", "-- (无效)", "val-muted");
+        else {
+          const tc = s.bms_temp_01c / 10;
+          setStyleText("bms_temp", `${tc.toFixed(1)} °C`, tc >= 60 || tc <= -10 ? "val-err" : "");
+        }
+
+        if (s.bms_soc === null) {
+          setStyleText("bms_socsoh", "--", "val-muted");
+          $("bmsSocPct").textContent = "--%";
+          $("bmsSocFill").style.width = "0%";
+        } else {
+          setStyleText("bms_socsoh", `${s.bms_soc}% / ${s.bms_soh}%`, "");
+          $("bmsSocPct").textContent = `${s.bms_soc}%`;
+          $("bmsSocFill").style.width = `${Math.max(0, Math.min(100, s.bms_soc))}%`;
+        }
+        setStyleText("bms_cyc", s.bms_cycles !== null ? String(s.bms_cycles) : "--", s.bms_cycles !== null ? "" : "val-muted");
+        setStyleText("bms_sta", s.bms_bat_status !== null ? `0x${s.bms_bat_status.toString(16).toUpperCase().padStart(4, "0")} / 0x${(s.bms_pf_status || 0).toString(16).toUpperCase()}` : "--", s.bms_bat_status !== null ? "" : "val-muted");
+        const delta = s.bms_cells_mv.length >= 2 ? Math.max(...s.bms_cells_mv) - Math.min(...s.bms_cells_mv) : null;
+        setStyleText("bms_delta", delta !== null ? `${delta} mV` : "--", delta === null ? "val-muted" : delta > 150 ? "val-warn" : "val-ok");
+
+        for (let i = 0; i < 4; i++) {
+          const fill = $(`cellFill${i}`), val = $(`cellVal${i}`);
+          if (i < s.bms_cells_mv.length) {
+            const mv = s.bms_cells_mv[i];
+            val.textContent = mv <= 0 ? "0 mV" : `${(mv / 1000).toFixed(3)} V`;
+            val.className = `prog-val ${mv <= 0 ? "val-muted" : ""}`;
+            fill.style.width = `${Math.max(0, Math.min(100, ((mv - 2500) * 100) / 1700))}%`;
+          } else {
+            val.textContent = "-- mV";
+            val.className = "prog-val val-muted";
+            fill.style.width = "0%";
+          }
+        }
+
+        /* ADC */
+        setStyleText("adc_rdy", s.adc_ready === 1 ? "已就绪 (1)" : s.adc_ready === 0 ? "未就绪 (0)" : "--", s.adc_ready === 1 ? "val-ok" : s.adc_ready === 0 ? "val-err" : "val-muted");
+        setAdcVoltage("adc_pogo", s.adc_pogo_mv, POGO_OV_MV, null);
+        setAdcVoltage("adc_usb1", s.adc_usb1_mv, USB_OV_MV, USB_UV_MV);
+        setAdcVoltage("adc_usb2", s.adc_usb2_mv, USB_OV_MV, USB_UV_MV);
+        if (s.adc_led_ma === null) setStyleText("adc_led", "--", "val-muted");
+        else if (s.adc_led_ma >= LED_OC_MA) setStyleText("adc_led", `${s.adc_led_ma} mA [OC!]`, "val-err");
+        else setStyleText("adc_led", `${s.adc_led_ma} mA`, s.adc_led_ma > 0 ? "val-ok" : "");
+
+        /* Pogo */
+        setStyleText("pogo_present", s.pogo_present === null ? "--" : s.pogo_present ? "在位 (1)" : "未在位 (0)", s.pogo_present ? "val-ok" : "val-muted");
+        setStyleText("pogo_v", s.pogo_voltage_mv !== null ? `${(s.pogo_voltage_mv / 1000).toFixed(2)} V (${s.pogo_voltage_mv} mV)` : "--", s.pogo_voltage_mv !== null ? "" : "val-muted");
+        if (s.pogo_pb7_on === null) setStyleText("pogo_pb7", "--", "val-muted");
+        else if (s.pogo_force === 1) setStyleText("pogo_pb7", "开启 (1 · 强控)", "val-warn");
+        else setStyleText("pogo_pb7", s.pogo_pb7_on ? "开启 (1)" : "关闭 (0)", s.pogo_pb7_on ? "val-ok" : "val-muted");
+
+        if (s.pogo_charging === null) setStyleText("pogo_chg", "--", "val-muted");
+        else if (s.pogo_precharge) setStyleText("pogo_chg", "深放预充中", "val-warn");
+        else if (s.pogo_charging) setStyleText("pogo_chg", "正常充电中", "val-ok");
+        else setStyleText("pogo_chg", "未充电", "val-muted");
+
+        if (s.pogo_force === null) setStyleText("pogo_force", "--", "val-muted");
+        else if (s.pogo_force === 1) setStyleText("pogo_force", "已激活 (force=1)", "val-warn");
+        else setStyleText("pogo_force", "未激活 (仲裁器控制)", "val-muted");
+
+        /* NFC */
+        if (s.nfc_type !== null) {
+          const tn = (NFC_TYPES[s.nfc_type] || [`type=${s.nfc_type}`])[0];
+          setStyleText("nfc_chip", `${tn} (${s.nfc_type_tag})`, "");
+        } else setStyleText("nfc_chip", "--", "val-muted");
+
+        if (s.nfc_bus_ok === null || s.nfc_ver === null) setStyleText("nfc_bus", "--", "val-muted");
+        else if (s.nfc_bus_ok === 1 && s.nfc_ver !== 0x00 && s.nfc_ver !== 0xff) {
+          setStyleText("nfc_bus", `正常 · 0x${s.nfc_ver.toString(16).toUpperCase().padStart(2, "0")}`, "val-ok");
+        } else {
+          setStyleText("nfc_bus", `总线异常 · 0x${s.nfc_ver.toString(16).toUpperCase().padStart(2, "0")}`, "val-err");
+        }
+        setStyleText("nfc_mode", s.nfc_mode !== null ? `${s.nfc_mode} (${decodeEnum(s.nfc_mode, NFC_MODES)[0]})` : "--", s.nfc_mode !== null ? "" : "val-muted");
+        setStyleText("nfc_rf", s.nfc_rf_on !== null ? `${s.nfc_rf_on ? "开启" : "关闭"} / ${s.nfc_activated ? "已激活" : "未激活"}` : "--", s.nfc_rf_on !== null ? "" : "val-muted");
+        setStyleText("nfc_frames", s.nfc_rx_frames !== null ? `RX ${s.nfc_rx_frames} / TX ${s.nfc_tx_frames}` : "--", s.nfc_rx_frames !== null ? "" : "val-muted");
+        setStyleText("nfc_err", s.nfc_rf_errors !== null ? String(s.nfc_rf_errors) : "--", s.nfc_rf_errors === null ? "val-muted" : s.nfc_rf_errors > 0 ? "val-warn" : "val-ok");
+
+        /* Lease */
+        if (s.lease_st === null) setStyleText("lease_st", "--", "val-muted");
+        else {
+          const [en, desc] = decodeEnum(s.lease_st, LEASE_STATES);
+          setStyleText("lease_st", `${s.lease_st} · ${desc} (${en})`, s.lease_st === 1 ? "val-ok" : s.lease_st >= 2 ? "val-err" : "val-warn");
+        }
+        setStyleText("lease_agent", s.lease_agent !== null ? String(s.lease_agent) : "--", s.lease_agent !== null ? "" : "val-muted");
+        setStyleText("lease_start", formatUtc(s.lease_start), s.lease_start !== null ? "" : "val-muted");
+        setStyleText("lease_end", formatUtc(s.lease_end), s.lease_end !== null ? "" : "val-muted");
+        if (s.lease_utc === null) setStyleText("lease_utc", "--", "val-muted");
+        else setStyleText("lease_utc", `${formatUtc(s.lease_utc)} (${s.lease_utc_valid ? "已同步" : "未同步"})`, s.lease_utc_valid ? "val-ok" : "val-warn");
+        setStyleText("lease_evt", s.lease_evt !== null ? `事件 #${s.lease_evt} / 已确认 #${s.lease_ack}` : "--", s.lease_evt !== null ? "" : "val-muted");
+      }
+
+      /* Decoder */
+      function runDecoder() {
+        const field = $("decFieldSel").value;
+        const [kind, table] = DECODER_TABLES[field];
+        const raw = $("decInput").value.trim();
+        const tbody = $("decTableBody");
+        tbody.textContent = "";
+
+        const val = raw ? Number(raw) : NaN;
+        if (!Number.isInteger(val) || val < 0) {
+          tbody.innerHTML = '<tr><td class="mono">--</td><td>输入无效</td><td>请输入十进制或 0x 十六进制非负整数</td></tr>';
+          return;
+        }
+        if (kind === "bitmask") {
+          const items = decodeBitmask(val, table);
+          if (!items.length) {
+            tbody.innerHTML = `<tr><td class="mono">0x${val.toString(16).toUpperCase()}</td><td>无置位</td><td>所有位均为 0</td></tr>`;
+          } else {
+            for (const [bit, name, desc] of items) {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td class="mono">0x${bit.toString(16).toUpperCase().padStart(4, "0")}</td><td>${name}</td><td>${desc}</td>`;
+              tbody.appendChild(tr);
+            }
+          }
+        } else {
+          const [name, desc] = decodeEnum(val, table);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td class="mono">${val}</td><td>${name}</td><td>${desc}</td>`;
+          tbody.appendChild(tr);
+        }
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* 6. Event Listeners & Init                                          */
+      /* ------------------------------------------------------------------ */
+      $("envBannerClose").addEventListener("click", () => $("envBanner").classList.add("hidden"));
+
+      $("connectBtn").addEventListener("click", () => {
+        if (app.connected) disconnectAll(false);
+        else connectRealBle();
+      });
+      $("demoBtn").addEventListener("click", connectDemo);
+      $("refreshAllBtn").addEventListener("click", () => sendBatch(QUICK_REFRESH_COMMANDS));
+      $("quietBtn").addEventListener("click", () => sendBatch(["log off", "log clear"]));
+
+      function resetPollTimer() {
+        if (app.pollTimer) { clearInterval(app.pollTimer); app.pollTimer = null; }
+        if ($("pollChk").checked) {
+          const ms = Number($("pollIntervalSel").value) || 2000;
+          app.pollTimer = setInterval(() => {
+            if (app.connected && !app.otaActive) sendBatch(POLL_COMMANDS);
+          }, ms);
+        }
+      }
+      $("pollChk").addEventListener("change", resetPollTimer);
+      $("pollIntervalSel").addEventListener("change", resetPollTimer);
+
+      $("selfCheckBtn").addEventListener("click", async () => {
+        if (!app.connected) { alert("请先连接设备。"); return; }
+        await sendBatch(SELF_CHECK_COMMANDS);
+        await sleep(300);
+        const results = evaluateHardwareCheck(app.state);
+        const body = $("checkModalBody");
+        body.textContent = "";
+        for (const [item, st, detail] of results) {
+          const level = st === "PASS" ? "ok" : st === "FAIL" ? "error" : "warn";
+          appendConsole(level, `[自检] ${item} -> ${st}: ${detail}`);
+          const card = document.createElement("div");
+          card.className = "check-item";
+          card.innerHTML = `<div class="ctrl-row"><strong>${item}</strong><span class="check-badge badge-${st}">${st}</span></div><div style="color:var(--text-sub);font-size:12.5px;">${detail}</div>`;
+          body.appendChild(card);
+        }
+        $("checkModal").classList.add("open");
+      });
+      $("checkModalCloseX").addEventListener("click", () => $("checkModal").classList.remove("open"));
+      $("checkModalCloseBtn").addEventListener("click", () => $("checkModal").classList.remove("open"));
+
+      /* Tabs (Desktop + Mobile Terminal Tab) */
+      $("tabBar").addEventListener("click", (e) => {
+        const btn = e.target.closest(".tab-btn");
+        if (!btn) return;
+        const tab = btn.dataset.tab;
+        app.activeTab = tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+
+        if (tab === "terminal") {
+          $("leftPanel").classList.add("mobile-hidden");
+          $("rightPanel").classList.add("mobile-active");
+          $("termUnreadDot").classList.add("hidden");
+          const scr = $("consoleScreen");
+          scr.scrollTop = scr.scrollHeight;
+        } else {
+          $("leftPanel").classList.remove("mobile-hidden");
+          $("rightPanel").classList.remove("mobile-active");
+          document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+        }
+      });
+
+      /* Generic data-cmd & data-led buttons */
+      document.addEventListener("click", (e) => {
+        const cmdBtn = e.target.closest("[data-cmd]");
+        if (cmdBtn) { sendCommand(cmdBtn.dataset.cmd); return; }
+        const ledBtn = e.target.closest("[data-led]");
+        if (ledBtn) {
+          const v = Number(ledBtn.dataset.led);
+          $("ledRange").value = v;
+          $("ledNum").value = v;
+          sendCommand(`led ${v}`);
+        }
+      });
+
+      $("ledRange").addEventListener("input", () => { $("ledNum").value = $("ledRange").value; });
+      $("ledNum").addEventListener("input", () => { $("ledRange").value = $("ledNum").value; });
+      $("ledSetBtn").addEventListener("click", () => {
+        const v = Math.max(0, Math.min(100, Number($("ledNum").value) || 0));
+        $("ledRange").value = v; $("ledNum").value = v;
+        sendCommand(`led ${v}`);
+      });
+      $("rebootBtn").addEventListener("click", () => {
+        if (!app.connected) return;
+        if (confirm("发送 reboot 后设备将在 300ms 后重启并断开 BLE，确认执行？")) sendCommand("reboot");
+      });
+
+      /* Decoder listeners */
+      $("decFieldSel").addEventListener("change", runDecoder);
+      $("decRunBtn").addEventListener("click", runDecoder);
+      $("decInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runDecoder(); });
+      $("decImportBtn").addEventListener("click", () => {
+        const f = $("decFieldSel").value;
+        const s = app.state;
+        const map = {
+          fault: s.fault_mask, pmlk: s.pm_lock, syslk: s.sys_lock, tlm: s.tlm_flags,
+          app: s.app_state, lease: s.lease_state,
+          rc: s.last_led_rc !== null ? s.last_led_rc : s.last_usb_rc,
+          nfc_mode: s.nfc_mode,
+        };
+        const v = map[f];
+        if (v === null || v === undefined) { alert(`当前尚未采集到 ${f} 的数值。`); return; }
+        $("decInput").value = DECODER_TABLES[f][0] === "bitmask" ? `0x${v.toString(16).toUpperCase()}` : String(v);
+        runDecoder();
+      });
+
+      /* OTA file picker & drag-drop */
+      function loadOtaFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const bytes = new Uint8Array(reader.result);
+          app.otaFileData = bytes;
+          $("otaFileName").value = file.name;
+          const hashHex = calcFotaHash(bytes).toString(16).toUpperCase().padStart(8, "0");
+          const kb = (bytes.length / 1024).toFixed(1);
+          const info = $("otaFileInfo");
+          if (bytes.length === 0) {
+            info.textContent = "错误：文件为空 (0 B)";
+            info.className = "kv-v val-err";
+          } else if (bytes.length > FOT_MAX_PACK_SIZE) {
+            info.textContent = `警告：${bytes.length} B (${kb} KB) 超出 200 KB Flash 上限！CRC32=0x${hashHex}`;
+            info.className = "kv-v val-err";
+          } else {
+            info.textContent = `大小: ${bytes.length} B (${kb} KB / 200 KB)  |  CRC32=0x${hashHex}`;
+            info.className = "kv-v val-ok";
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+      $("otaBrowseBtn").addEventListener("click", () => $("otaFileInput").click());
+      $("otaFileInput").addEventListener("change", (e) => loadOtaFile(e.target.files[0]));
+      const dz = $("otaDropzone");
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", (e) => {
+        e.preventDefault(); dz.classList.remove("dragover");
+        if (e.dataTransfer.files.length) loadOtaFile(e.dataTransfer.files[0]);
+      });
+      $("otaQueryVerBtn").addEventListener("click", fotaQueryVersion);
+      $("otaStartBtn").addEventListener("click", startFotaUpgrade);
+      $("otaCancelBtn").addEventListener("click", () => { app.otaCancelFlag = true; });
+
+      /* Terminal toolbar & CLI input */
+      $("filterInput").addEventListener("input", redrawConsole);
+      $("tsChk").addEventListener("change", redrawConsole);
+      $("cliOnlyChk").addEventListener("change", redrawConsole);
+      $("clearLogBtn").addEventListener("click", () => {
+        app.logRecords = [];
+        $("consoleScreen").textContent = "";
+      });
+      $("saveLogBtn").addEventListener("click", () => {
+        const text = app.logRecords.map((r) => `[${r.ts}] [${r.tag}] ${r.text}`).join("\n") + "\n";
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `ba_ble_debug_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.log`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      function updateCliBytes() {
+        const len = textEncoder.encode($("cliInput").value.trim()).length;
+        const el = $("cliBytes");
+        el.textContent = `${len}/${CLI_MAX_BYTES} B`;
+        el.classList.toggle("over", len > CLI_MAX_BYTES);
+      }
+
+      function sendCliInput() {
+        const cmd = $("cliInput").value.trim();
+        if (!cmd) return;
+        if (cmd.toLowerCase() === "reboot" && !confirm("确定向设备发送 reboot 软复位指令？")) return;
+        if (!app.cmdHistory.length || app.cmdHistory[app.cmdHistory.length - 1] !== cmd) {
+          app.cmdHistory.push(cmd);
+        }
+        app.cmdHistoryIdx = app.cmdHistory.length;
+        $("cliInput").value = "";
+        updateCliBytes();
+        sendCommand(cmd);
+      }
+
+      $("cliInput").addEventListener("input", updateCliBytes);
+      $("cliSendBtn").addEventListener("click", sendCliInput);
+      $("cliInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); sendCliInput(); }
+        else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (!app.cmdHistory.length) return;
+          app.cmdHistoryIdx = Math.max(0, app.cmdHistoryIdx - 1);
+          $("cliInput").value = app.cmdHistory[app.cmdHistoryIdx];
+          updateCliBytes();
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (!app.cmdHistory.length) return;
+          if (app.cmdHistoryIdx < app.cmdHistory.length - 1) {
+            app.cmdHistoryIdx++;
+            $("cliInput").value = app.cmdHistory[app.cmdHistoryIdx];
+          } else {
+            app.cmdHistoryIdx = app.cmdHistory.length;
+            $("cliInput").value = "";
+          }
+          updateCliBytes();
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          const cur = $("cliInput").value.trim().toLowerCase();
+          if (!cur) return;
+          const matches = CLI_COMMANDS.filter((c) => c.startsWith(cur));
+          if (matches.length === 1) {
+            $("cliInput").value = matches[0];
+            updateCliBytes();
+          } else if (matches.length > 1) {
+            appendConsole("sys", `补全候选: ${matches.join(", ")}`);
+          }
+        }
+      });
+
+      /* Init */
+      checkEnv();
+      runDecoder();
+      appendConsole("sys", "就绪。点击「连接设备」通过 Web Bluetooth 连接实板 BA-*，或点击「模拟设备」本地演练全部 0xFF30/0xFF12 指令。");
+    })();
+  </script>
+</body>
+</html>

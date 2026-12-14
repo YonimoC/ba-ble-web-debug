@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机</title>
+  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.4</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -640,6 +640,7 @@
         <div class="brand">
           <span>BA PowerBank MV1.0</span>
           <span class="brand-tag">Web BLE 0xFF30 / 0xFF12</span>
+          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.4</span>
         </div>
 
         <label class="field-inline">
@@ -3066,9 +3067,10 @@
       });
 
       /* Init */
+      const APP_VERSION = "v0.0.4";
       checkEnv();
       runDecoder();
-      appendConsole("sys", "就绪。点击「连接设备」通过 Web Bluetooth 连接实板 BA-*，或点击「模拟设备」本地演练全部 0xFF30/0xFF12 指令。");
+      appendConsole("sys", `[${APP_VERSION}] 就绪。点击「连接设备」通过 Web Bluetooth 连接实板 BA-*，或点击「模拟设备」本地演练全部 0xFF30/0xFF12 指令。`);
     })();
   </script>
 </body>

@@ -725,19 +725,20 @@
 
               <div class="ctrl-group">
                 <div class="ctrl-row">
-                  <span class="kv-k">照明亮度 (LED)</span>
-                  <span id="ctrl_led" class="kv-v val-muted">当前: --</span>
+                  <span class="kv-k">照明恒流 (mA)</span>
+                  <span id="ctrl_led" class="kv-v val-muted">目标: -- | 实测: -- | PWM: --</span>
                 </div>
                 <div class="range-wrap">
-                  <input id="ledRange" type="range" min="0" max="100" value="0" />
-                  <input id="ledNum" class="input num-sm" type="number" min="0" max="100" value="0" />
+                  <input id="ledRange" type="range" min="0" max="150" value="0" />
+                  <input id="ledNum" class="input num-sm" type="number" min="0" max="150" value="0" />
                   <button id="ledSetBtn" class="btn btn-sm" type="button">设置</button>
+                  <button class="btn btn-sm" data-cmd="led" type="button">查询</button>
                 </div>
                 <div class="btn-grid-4">
-                  <button class="btn btn-sm" data-led="0" type="button">0%</button>
-                  <button class="btn btn-sm" data-led="25" type="button">25%</button>
-                  <button class="btn btn-sm" data-led="60" type="button">60%</button>
-                  <button class="btn btn-sm" data-led="100" type="button">100%</button>
+                  <button class="btn btn-sm" data-led="0" type="button">关(0)</button>
+                  <button class="btn btn-sm" data-led="50" type="button">50mA</button>
+                  <button class="btn btn-sm" data-led="100" type="button">100mA</button>
+                  <button class="btn btn-sm" data-led="150" type="button">150mA</button>
                 </div>
               </div>
 
@@ -1198,14 +1199,15 @@
         "pogo", "pogo force 0", "pogo force 1",
         "lease", "lease start", "lease end",
         "fault", "fault clear",
+        "led", "led ma 0", "led ma 50", "led ma 100", "led ma 150",
         "led 0", "led 25", "led 60", "led 100",
         "usb 0", "usb 1", "usb force 0", "usb force 1",
         "ota", "ota force 0", "ota force 1",
         "log on", "log off", "log clear", "reboot",
       ];
 
-      const QUICK_REFRESH_COMMANDS = ["status", "bms", "adc", "nfc", "pogo", "lease", "fault", "ota"];
-      const POLL_COMMANDS = ["status", "bms", "adc", "pogo"];
+      const QUICK_REFRESH_COMMANDS = ["status", "bms", "adc", "nfc", "pogo", "lease", "fault", "ota", "led"];
+      const POLL_COMMANDS = ["status", "bms", "adc", "pogo", "led"];
       const SELF_CHECK_COMMANDS = ["status", "bms", "nfc", "adc", "fault"];
 
       /* FOTA constants */
@@ -1386,7 +1388,7 @@
           pogo_charging: null, pogo_precharge: null,
           lease_st: null, lease_agent: null, lease_start: null, lease_end: null,
           lease_utc: null, lease_utc_valid: null, lease_evt: null, lease_ack: null,
-          usb_en: null, led_pct: null, last_led_rc: null, last_usb_rc: null,
+          usb_en: null, led_pct: null, led_target_ma: null, led_duty_pct: null, last_led_rc: null, last_usb_rc: null,
           ota_allowed: null, ota_force: null, log_enabled: null,
         };
       }
@@ -1402,6 +1404,8 @@
       const RE_LEASE = /^Lease\s+st=(\d+)\s+agent=(\d+)\s+start=(\d+)\s+end=(\d+)\s+utc=(\d+)\(v=(\d+)\)\s+evt=(\d+)\s+ack=(\d+)$/;
       const RE_FAULT = /^Fault=0x([0-9A-Fa-f]+)\s+USB=(\d+)\s+LED=(\d+)%\s+PB7=(\d+)$/;
       const RE_FAULT_CLEAR = /^Fault cleared -> 0x([0-9A-Fa-f]+)$/;
+      const RE_LED_STATUS = /^LED\s+target=(\d+)mA\s+meas=(\d+)mA\s+duty=([0-9]+(?:\.[0-9]+)?)%\s+pct=(\d+)%$/;
+      const RE_LED_MA = /^led\(ma=(\d+)\)\s+rc=(\d+)\s+target=(\d+)mA\s+meas=(\d+)mA\s+duty=([0-9]+(?:\.[0-9]+)?)%$/;
       const RE_LED = /^led\((\d+)\)\s+rc=(\d+)\s+cur=(\d+)%$/;
       const RE_USB = /^usb\((\d+)\)\s+rc=(\d+)\s+pb9=(\d+)$/;
       const RE_USB_FORCE = /^usb\(force=(\d+)\)\s+pb9=(\d+)\b/;
@@ -1521,6 +1525,23 @@
         if ((m = RE_FAULT_CLEAR.exec(s))) {
           st.fault_mask = parseInt(m[1], 16);
           return { raw: line, kind: "fault", updated: true, hint: "" };
+        }
+        if ((m = RE_LED_STATUS.exec(s))) {
+          st.led_target_ma = parseInt(m[1], 10);
+          st.adc_led_ma = parseInt(m[2], 10);
+          st.led_duty_pct = parseFloat(m[3]);
+          st.led_pct = parseInt(m[4], 10);
+          return { raw: line, kind: "control", updated: true, hint: "" };
+        }
+        if ((m = RE_LED_MA.exec(s))) {
+          const rc = parseInt(m[2], 10);
+          const targetMa = parseInt(m[3], 10);
+          st.last_led_rc = rc;
+          st.led_target_ma = targetMa;
+          st.adc_led_ma = parseInt(m[4], 10);
+          st.led_duty_pct = parseFloat(m[5]);
+          st.led_pct = Math.min(100, Math.round((targetMa * 100) / 150));
+          return { raw: line, kind: "control", updated: true, hint: rc === 0 ? "" : decodeEnum(rc, CMD_RC_CODES)[1] };
         }
         if ((m = RE_LED.exec(s))) {
           const rc = parseInt(m[2], 10);
@@ -1755,7 +1776,7 @@
           this.nfc_rf = 0; this.nfc_act = 0; this.nfc_rx = 0; this.nfc_tx = 0; this.nfc_err = 0;
 
           this.pogo_present = 0; this.pb7_on = 0; this.charging = 0; this.precharging = 0;
-          this.usb_en = 1; this.led_pct = 0;
+          this.usb_en = 1; this.led_pct = 0; this.led_target_ma = 0; this.led_duty_pct = 0.0;
           this.usb_force = false; this.pogo_force = false; this.ota_force = false;
 
           this.fota_dev_ver = 0x1000; this.fota_authed = false; this.fota_started = false;
@@ -1815,7 +1836,7 @@
           const out = [`> ${cmd}`];
 
           if (lower === "help" || lower === "?") {
-            out.push("CLI: help,status,bms,adc,nfc,pogo [force 0|force 1],lease [start|end],fault [clear],led <0-100>,usb <0|1|force 0|force 1>,ota [force 0|force 1],log <on|off|clear>,reboot");
+            out.push("CLI: help,status,bms,adc,nfc,pogo [force 0|force 1],lease [start|end],fault [clear],led [0-100|ma 0-150],usb <0|1|force 0|force 1>,ota [force 0|force 1],log <on|off|clear>,reboot");
           } else if (lower === "status" || lower === "info") {
             let tlm = 0x20;
             if (this.usb_en) tlm |= 0x01;
@@ -1848,7 +1869,7 @@
                 const v = Number(fa);
                 if (v === 1) {
                   this.pogo_force = true; this.usb_force = false; this.pb7_on = 1; this.charging = 1;
-                  this.usb_en = 0; this.usb1_mv = 0; this.usb2_mv = 0; this.led_pct = 0; this.led_ma = 0; this.pm_lock &= ~0x002;
+                  this.usb_en = 0; this.usb1_mv = 0; this.usb2_mv = 0; this.led_pct = 0; this.led_target_ma = 0; this.led_duty_pct = 0.0; this.led_ma = 0; this.pm_lock &= ~0x002;
                 } else {
                   this.pogo_force = false; this.pb7_on = 0; this.charging = 0;
                 }
@@ -1871,7 +1892,7 @@
               const rc = this.lease_state === 3 ? 5 : 0;
               if (rc === 0 && this.lease_state !== 0) {
                 this.lease_state = 0; this.agent_id = 9999; this.lease_start = 0; this.lease_end = 0; this.evt_seq++;
-                this.usb_en = 0; this.led_pct = 0; this.led_ma = 0; this.pm_lock &= ~0x002;
+                this.usb_en = 0; this.led_pct = 0; this.led_target_ma = 0; this.led_duty_pct = 0.0; this.led_ma = 0; this.pm_lock &= ~0x002;
               }
               out.push(`lease(end) rc=${rc} st=${this.lease_state}`);
               out.push(`Lease st=${this.lease_state} agent=${this.agent_id} start=${this.lease_start} end=${this.lease_end} utc=${utc}(v=1) evt=${this.evt_seq} ack=${this.ack_seq}`);
@@ -1883,18 +1904,38 @@
               this.fault_mask &= ~(0x0004 | 0x0008 | 0x0040);
               out.push(`Fault cleared -> 0x${this.fault_mask.toString(16).toUpperCase().padStart(4, "0")}`);
             } else out.push("Usage: fault [clear]");
-          } else if (lower.startsWith("led ")) {
+          } else if (lower === "led" || lower.startsWith("led ")) {
             const arg = lower.slice(3).trim();
-            if (/^\d+$/.test(arg) && Number(arg) <= 100) {
+            if (!arg) {
+              out.push(`LED target=${this.led_target_ma}mA meas=${this.led_ma}mA duty=${this.led_duty_pct.toFixed(1)}% pct=${this.led_pct}%`);
+            } else if (arg === "ma" || arg.startsWith("ma ")) {
+              const maArg = arg.slice(2).trim();
+              if (/^\d+$/.test(maArg) && Number(maArg) <= 150) {
+                const v = Number(maArg);
+                let rc = 0;
+                if (this.lease_state !== 1 || this.charging || (this.fault_mask & 0x0040)) rc = 5;
+                else {
+                  this.led_target_ma = v;
+                  this.led_ma = v;
+                  this.led_pct = Math.min(100, Math.round((v * 100) / 150));
+                  this.led_duty_pct = Number(((v * 19.8) / 100).toFixed(1));
+                  if (v > 0) this.pm_lock |= 0x002; else this.pm_lock &= ~0x002;
+                }
+                out.push(`led(ma=${v}) rc=${rc} target=${this.led_target_ma}mA meas=${this.led_ma}mA duty=${this.led_duty_pct.toFixed(1)}%`);
+              } else out.push("Usage: led [0-100|ma 0-150]");
+            } else if (/^\d+$/.test(arg) && Number(arg) <= 100) {
               const v = Number(arg);
               let rc = 0;
               if (this.lease_state !== 1 || this.charging || (this.fault_mask & 0x0040)) rc = 5;
               else {
-                this.led_pct = v; this.led_ma = v * 5;
+                this.led_pct = v;
+                this.led_target_ma = Math.round((v * 150) / 100);
+                this.led_ma = this.led_target_ma;
+                this.led_duty_pct = Number(((this.led_target_ma * 19.8) / 100).toFixed(1));
                 if (v > 0) this.pm_lock |= 0x002; else this.pm_lock &= ~0x002;
               }
               out.push(`led(${v}) rc=${rc} cur=${this.led_pct}%`);
-            } else out.push("Usage: led <0-100>");
+            } else out.push("Usage: led [0-100|ma 0-150]");
           } else if (lower.startsWith("usb ")) {
             const arg = lower.slice(3).trim();
             if (arg.startsWith("force ")) {
@@ -2644,8 +2685,15 @@
         setStyleText("ov_tlm", formatBitmaskSummary(s.tlm_flags, TLM_BITS), s.tlm_flags !== null ? "" : "val-muted");
 
         /* Controls */
-        const ledRc = s.last_led_rc !== null ? ` rc=${s.last_led_rc}(${decodeEnum(s.last_led_rc, CMD_RC_CODES)[0]})` : "";
-        setStyleText("ctrl_led", `当前: ${s.led_pct !== null ? s.led_pct : "--"}%${ledRc}`, s.last_led_rc && s.last_led_rc !== 0 ? "val-err" : (s.led_pct || 0) > 0 ? "val-ok" : "");
+        const tStr = s.led_target_ma !== null ? `${s.led_target_ma}mA` : "--";
+        const mStr = s.adc_led_ma !== null ? `${s.adc_led_ma}mA` : "--";
+        const dStr = s.led_duty_pct !== null ? `${s.led_duty_pct.toFixed(1)}%` : "--";
+        const ledRc = s.last_led_rc !== null && s.last_led_rc !== 0 ? ` rc=${s.last_led_rc}(${decodeEnum(s.last_led_rc, CMD_RC_CODES)[0]})` : "";
+        setStyleText(
+          "ctrl_led",
+          `目标: ${tStr} | 实测: ${mStr} | PWM: ${dStr}${ledRc}`,
+          s.last_led_rc && s.last_led_rc !== 0 ? "val-err" : ((s.led_target_ma || 0) > 0 || (s.led_pct || 0) > 0) ? "val-ok" : ""
+        );
 
         const usbRc = s.last_usb_rc !== null ? ` rc=${s.last_usb_rc}(${decodeEnum(s.last_usb_rc, CMD_RC_CODES)[0]})` : "";
         if (s.usb_en === null) setStyleText("ctrl_usb", `PB9=--${usbRc}`, "val-muted");
@@ -2872,16 +2920,16 @@
           const v = Number(ledBtn.dataset.led);
           $("ledRange").value = v;
           $("ledNum").value = v;
-          sendCommand(`led ${v}`);
+          sendCommand(`led ma ${v}`);
         }
       });
 
       $("ledRange").addEventListener("input", () => { $("ledNum").value = $("ledRange").value; });
       $("ledNum").addEventListener("input", () => { $("ledRange").value = $("ledNum").value; });
       $("ledSetBtn").addEventListener("click", () => {
-        const v = Math.max(0, Math.min(100, Number($("ledNum").value) || 0));
+        const v = Math.max(0, Math.min(150, Number($("ledNum").value) || 0));
         $("ledRange").value = v; $("ledNum").value = v;
-        sendCommand(`led ${v}`);
+        sendCommand(`led ma ${v}`);
       });
       $("rebootBtn").addEventListener("click", () => {
         if (!app.connected) return;

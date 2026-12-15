@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.5</title>
+  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.6</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -640,7 +640,7 @@
         <div class="brand">
           <span>BA PowerBank MV1.0</span>
           <span class="brand-tag">Web BLE 0xFF30 / 0xFF12</span>
-          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.5</span>
+          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.6</span>
         </div>
 
         <label class="field-inline">
@@ -975,12 +975,35 @@
             <div class="card">
               <div class="card-hdr">
                 <span class="card-title">升级包选择 (AB_FOT_TYPE_PACK)</span>
+                <span class="kv-v val-muted" style="font-size:11.5px;">支持云端拉取 &amp; 本地兜底</span>
               </div>
+
+              <!-- Cloud Firmware Pull (Cloudflare Pages) -->
+              <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px;">
+                <div class="hdr-row" style="margin-bottom:8px;">
+                  <span style="font-weight:600;font-size:12.5px;">☁️ 云端固件库 (Cloudflare Pages)</span>
+                  <span id="otaCloudStatus" class="kv-v val-muted" style="font-size:11.5px;margin-left:auto;">未拉取清单</span>
+                </div>
+                <div class="hdr-row" style="margin-bottom:8px;">
+                  <input id="otaCloudBaseUrl" class="input" style="flex:1;min-width:180px;font-family:var(--mono);font-size:12px;" type="url" placeholder="https://ba-powerbank-firmware.pages.dev" />
+                  <button id="otaCloudFetchBtn" class="btn btn-sm" type="button">刷新清单</button>
+                  <button id="otaCloudResetBtn" class="btn btn-sm" type="button" title="恢复默认固件源地址">重置</button>
+                </div>
+                <div class="hdr-row" style="margin-bottom:8px;">
+                  <select id="otaCloudVersionSel" class="select" style="flex:1;min-width:180px;min-height:34px;" disabled>
+                    <option value="">请先点击「刷新清单」加载可用版本</option>
+                  </select>
+                  <button id="otaCloudDownloadBtn" class="btn btn-primary btn-sm" type="button" disabled>下载并加载</button>
+                </div>
+                <div id="otaCloudNotes" class="kv-v val-muted" style="text-align:left;font-size:12px;line-height:1.45;white-space:pre-wrap;">提示：拉取 manifest.json 后将自动选中 latest 版本，下载时自动校验字节长度、POT\0 文件头与 SHA-256，并自动填入 FOTA 版本号。</div>
+              </div>
+
+              <!-- Local Fallback Dropzone -->
               <div id="otaDropzone" class="dropzone">
                 <div class="hdr-row">
-                  <input id="otaFileName" class="input" style="flex:1;min-width:160px;font-family:var(--mono);" type="text" readonly placeholder="拖拽 .fot 文件到此处，或点击右侧选择" />
+                  <input id="otaFileName" class="input" style="flex:1;min-width:160px;font-family:var(--mono);" type="text" readonly placeholder="本地兜底：拖拽 .fot 文件到此处，或点击右侧选择" />
                   <input id="otaFileInput" type="file" accept=".fot,.bin,*/*" style="display:none;" />
-                  <button id="otaBrowseBtn" class="btn btn-sm" type="button">选择 .fot...</button>
+                  <button id="otaBrowseBtn" class="btn btn-sm" type="button">选择本地 .fot...</button>
                 </div>
                 <div id="otaFileInfo" class="kv-v val-muted" style="text-align:left;">未选择升级包（支持 .fot / 压缩升级包，上限 200 KB）</div>
               </div>
@@ -1224,6 +1247,8 @@
       const SELF_CHECK_COMMANDS = ["status", "bms", "nfc", "adc", "fault"];
 
       /* FOTA constants */
+      const DEFAULT_FIRMWARE_BASE_URL = "https://ba-powerbank-firmware.pages.dev";
+      const FIRMWARE_BASE_URL_STORAGE_KEY = "ba_firmware_base_url";
       const FOTA_AUTH_KEY = new Uint8Array([0xcc, 0xaa, 0x55, 0xee, 0x12, 0x19, 0xe4]);
       const FOT_NOTIFY_STA = 0x90;
       const FOT_GET_INFO = 0x91;
@@ -2105,6 +2130,7 @@
         otaActive: false,
         otaCancelFlag: false,
         otaFileData: null,
+        cloudManifest: null,
 
         device: null,
         server: null,
@@ -2983,7 +3009,190 @@
         runDecoder();
       });
 
-      /* OTA file picker & drag-drop */
+      /* OTA file picker & drag-drop + Cloud FOTA manifest pull */
+      function normalizeFirmwareBaseUrl(url) {
+        const s = (url || "").trim().replace(/\/+$/, "");
+        return s || DEFAULT_FIRMWARE_BASE_URL;
+      }
+
+      function getInitialFirmwareBaseUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const qp = params.get("firmware_base");
+          if (qp && qp.trim()) return normalizeFirmwareBaseUrl(qp);
+        } catch (_) {}
+        if (typeof window.__VITE_FIRMWARE_BASE_URL__ === "string" && window.__VITE_FIRMWARE_BASE_URL__.trim()) {
+          return normalizeFirmwareBaseUrl(window.__VITE_FIRMWARE_BASE_URL__);
+        }
+        try {
+          const saved = localStorage.getItem(FIRMWARE_BASE_URL_STORAGE_KEY);
+          if (saved && saved.trim()) return normalizeFirmwareBaseUrl(saved);
+        } catch (_) {}
+        return DEFAULT_FIRMWARE_BASE_URL;
+      }
+
+      function saveFirmwareBaseUrl(url) {
+        const norm = normalizeFirmwareBaseUrl(url);
+        try {
+          localStorage.setItem(FIRMWARE_BASE_URL_STORAGE_KEY, norm);
+        } catch (_) {}
+        return norm;
+      }
+
+      function getSelectedCloudEntry() {
+        const manifest = app.cloudManifest;
+        if (!manifest || !Array.isArray(manifest.versions)) return null;
+        const ver = $("otaCloudVersionSel").value;
+        return manifest.versions.find((v) => v.version === ver) || null;
+      }
+
+      function renderCloudVersionMeta(entry) {
+        const box = $("otaCloudNotes");
+        if (!entry) {
+          box.textContent = "未选择云端版本。";
+          box.className = "kv-v val-muted";
+          return;
+        }
+        const kb = (Number(entry.size || 0) / 1024).toFixed(1);
+        const pub = entry.published_at ? entry.published_at.replace("T", " ").replace("Z", " UTC") : "--";
+        const shaShort = entry.sha256 ? `${entry.sha256.slice(0, 12)}...${entry.sha256.slice(-8)}` : "--";
+        box.textContent = [
+          `版本: ${entry.version}  |  FOTA: ${entry.fota_ver_u16} (FW: ${entry.fw_ver_u16 || "--"})  |  大小: ${entry.size} B (${kb} KB)`,
+          `CRC32: ${entry.crc32 || "--"}  |  SHA-256: ${shaShort}  |  发布: ${pub}`,
+          `更新说明: ${entry.notes || "无"}`
+        ].join("\n");
+        box.className = "kv-v";
+      }
+
+      async function fetchCloudManifest(silent = false) {
+        const baseUrl = saveFirmwareBaseUrl($("otaCloudBaseUrl").value);
+        $("otaCloudBaseUrl").value = baseUrl;
+        const manifestUrl = `${baseUrl}/manifest.json`;
+        const statusEl = $("otaCloudStatus");
+        const sel = $("otaCloudVersionSel");
+        const dlBtn = $("otaCloudDownloadBtn");
+        statusEl.textContent = "正在拉取清单...";
+        statusEl.className = "kv-v val-muted";
+        $("otaCloudFetchBtn").disabled = true;
+        try {
+          const res = await fetch(manifestUrl, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const manifest = await res.json();
+          if (!manifest || !Array.isArray(manifest.versions) || manifest.versions.length === 0) {
+            throw new Error("manifest.json 中无可用固件版本");
+          }
+          app.cloudManifest = manifest;
+          sel.innerHTML = "";
+          for (const v of manifest.versions) {
+            const opt = document.createElement("option");
+            opt.value = v.version;
+            const kb = (Number(v.size || 0) / 1024).toFixed(1);
+            const dateTag = v.published_at ? v.published_at.slice(0, 10) : "";
+            const isLatest = manifest.latest && v.version === manifest.latest ? " [latest]" : "";
+            opt.textContent = `${v.version}${isLatest} (${kb} KB${dateTag ? ", " + dateTag : ""})`;
+            sel.appendChild(opt);
+          }
+          const targetVer = manifest.latest && manifest.versions.some((v) => v.version === manifest.latest)
+            ? manifest.latest
+            : manifest.versions[0].version;
+          sel.value = targetVer;
+          sel.disabled = false;
+          dlBtn.disabled = false;
+          statusEl.textContent = `已加载 ${manifest.versions.length} 个版本 · 最新: ${manifest.latest || targetVer}`;
+          statusEl.className = "kv-v val-ok";
+          renderCloudVersionMeta(getSelectedCloudEntry());
+          if (!silent) {
+            appendConsole("ok", `[FOTA] 已拉取云端清单 (${manifestUrl})，共 ${manifest.versions.length} 个版本，默认选中 ${targetVer}`);
+          }
+        } catch (err) {
+          app.cloudManifest = null;
+          sel.innerHTML = `<option value="">清单拉取失败，可使用下方本地 .fot 兜底</option>`;
+          sel.disabled = true;
+          dlBtn.disabled = true;
+          statusEl.textContent = `拉取失败: ${err.message}`;
+          statusEl.className = "kv-v val-warn";
+          if (!silent) {
+            appendConsole("error", `[FOTA] 拉取云端清单失败 (${manifestUrl}): ${err.message}`);
+          }
+        } finally {
+          $("otaCloudFetchBtn").disabled = false;
+        }
+      }
+
+      async function downloadCloudFirmware() {
+        const entry = getSelectedCloudEntry();
+        if (!entry) {
+          alert("请先刷新并选择一个云端固件版本。");
+          return;
+        }
+        const baseUrl = normalizeFirmwareBaseUrl($("otaCloudBaseUrl").value);
+        const manifestUrl = `${baseUrl}/manifest.json`;
+        const fotUrl = new URL(entry.url, manifestUrl).toString();
+        const dlBtn = $("otaCloudDownloadBtn");
+        const statusEl = $("otaCloudStatus");
+        dlBtn.disabled = true;
+        dlBtn.textContent = "下载校验中...";
+        statusEl.textContent = `正在下载 ${entry.filename || entry.version}...`;
+        statusEl.className = "kv-v val-muted";
+        try {
+          const res = await fetch(fotUrl);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const buf = await res.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+
+          // 1) 长度校验
+          if (typeof entry.size === "number" && bytes.byteLength !== entry.size) {
+            throw new Error(`Size mismatch: ${bytes.byteLength} !== ${entry.size}`);
+          }
+          // 2) Bluetrum .fot 魔数校验 ("POT\0")
+          if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4f || bytes[2] !== 0x54 || bytes[3] !== 0x00) {
+            throw new Error("Invalid .fot header (expected POT\\0)");
+          }
+          // 3) SHA-256 校验
+          let sha256Status = "跳过(非安全上下文)";
+          if (entry.sha256) {
+            if (!window.crypto || !window.crypto.subtle) {
+              throw new Error("当前非 HTTPS/localhost 环境，浏览器不支持 crypto.subtle SHA-256 校验");
+            }
+            const digest = await crypto.subtle.digest("SHA-256", bytes);
+            const sha256 = Array.from(new Uint8Array(digest))
+              .map((b) => b.toString(16).padStart(2, "0"))
+              .join("");
+            if (sha256 !== entry.sha256.toLowerCase()) {
+              throw new Error(`SHA-256 mismatch: ${sha256} !== ${entry.sha256.toLowerCase()}`);
+            }
+            sha256Status = "SHA-256 ✓";
+          }
+
+          app.otaFileData = bytes;
+          $("otaFileName").value = `[云端] ${entry.filename || entry.url}`;
+          if (entry.fota_ver_u16) {
+            // 必须使用 fota_ver_u16 (如 0x0050)，不可误传 fw_ver_u16
+            $("otaTargetVer").value = entry.fota_ver_u16;
+          }
+          const hashHex = calcFotaHash(bytes).toString(16).toUpperCase().padStart(8, "0");
+          const kb = (bytes.length / 1024).toFixed(1);
+          const info = $("otaFileInfo");
+          if (bytes.length > FOT_MAX_PACK_SIZE) {
+            info.textContent = `警告：${bytes.length} B (${kb} KB) 超出 200 KB Flash 上限！CRC32=0x${hashHex}`;
+            info.className = "kv-v val-err";
+          } else {
+            info.textContent = `云端已就绪 (${entry.version}, FOTA=${entry.fota_ver_u16}) | ${bytes.length} B (${kb} KB) | CRC32=0x${hashHex} | ${sha256Status}`;
+            info.className = "kv-v val-ok";
+          }
+          statusEl.textContent = `已加载 ${entry.version} (${sha256Status})`;
+          statusEl.className = "kv-v val-ok";
+          appendConsole("ok", `[FOTA] 云端固件 ${entry.version} 下载并校验通过 (${bytes.length} B, FOTA目标版本=${entry.fota_ver_u16}, CRC32=0x${hashHex})`);
+        } catch (err) {
+          statusEl.textContent = `下载/校验失败: ${err.message}`;
+          statusEl.className = "kv-v val-err";
+          appendConsole("error", `[FOTA] 云端固件拉取失败 (${fotUrl}): ${err.message}`);
+        } finally {
+          dlBtn.disabled = false;
+          dlBtn.textContent = "下载并加载";
+        }
+      }
+
       function loadOtaFile(file) {
         if (!file) return;
         const reader = new FileReader();
@@ -3009,6 +3218,15 @@
       }
       $("otaBrowseBtn").addEventListener("click", () => $("otaFileInput").click());
       $("otaFileInput").addEventListener("change", (e) => loadOtaFile(e.target.files[0]));
+      $("otaCloudFetchBtn").addEventListener("click", () => fetchCloudManifest(false));
+      $("otaCloudResetBtn").addEventListener("click", () => {
+        $("otaCloudBaseUrl").value = DEFAULT_FIRMWARE_BASE_URL;
+        saveFirmwareBaseUrl(DEFAULT_FIRMWARE_BASE_URL);
+        fetchCloudManifest(false);
+      });
+      $("otaCloudBaseUrl").addEventListener("change", () => saveFirmwareBaseUrl($("otaCloudBaseUrl").value));
+      $("otaCloudVersionSel").addEventListener("change", () => renderCloudVersionMeta(getSelectedCloudEntry()));
+      $("otaCloudDownloadBtn").addEventListener("click", downloadCloudFirmware);
       const dz = $("otaDropzone");
       dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
@@ -3094,9 +3312,11 @@
       });
 
       /* Init */
-      const APP_VERSION = "v0.0.5";
+      const APP_VERSION = "v0.0.6";
+      $("otaCloudBaseUrl").value = getInitialFirmwareBaseUrl();
       checkEnv();
       runDecoder();
+      fetchCloudManifest(true);
       appendConsole("sys", `[${APP_VERSION}] 就绪。点击「连接设备」通过 Web Bluetooth 连接实板 BA-*，或点击「模拟设备」本地演练全部 0xFF30/0xFF12 指令。`);
     })();
   </script>

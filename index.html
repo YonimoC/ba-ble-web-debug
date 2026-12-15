@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.4</title>
+  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.5</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -640,7 +640,7 @@
         <div class="brand">
           <span>BA PowerBank MV1.0</span>
           <span class="brand-tag">Web BLE 0xFF30 / 0xFF12</span>
-          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.4</span>
+          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.5</span>
         </div>
 
         <label class="field-inline">
@@ -899,9 +899,21 @@
                 <div class="kv-item full"><span class="kv-k">代理商 ID</span><span id="lease_agent" class="kv-v val-muted">--</span></div>
                 <div class="kv-item full"><span class="kv-k">起租时间</span><span id="lease_start" class="kv-v val-muted">--</span></div>
                 <div class="kv-item full"><span class="kv-k">到期时间</span><span id="lease_end" class="kv-v val-muted">--</span></div>
+                <div class="kv-item full"><span class="kv-k">剩余租期</span><span id="lease_remain" class="kv-v val-muted">--</span></div>
                 <div class="kv-item full"><span class="kv-k">当前 UTC</span><span id="lease_utc" class="kv-v val-muted">--</span></div>
                 <div class="kv-item full"><span class="kv-k">事件 / 已确认</span><span id="lease_evt" class="kv-v val-muted">--</span></div>
               </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">租期断电续算与升级说明 (方案 A)</span>
+              </div>
+              <ul class="note-list">
+                <li>租借中固件每 10 分钟（<code>600s</code>）将检查点 <code>last_utc</code> 写入 Flash；拔电池断电再上电后会自动从 <code>last_utc</code>（未到首个检查点则用 <code>start_utc</code>）恢复 RTC 并接续剩余租期。</li>
+                <li>首次烧录 / FOTA 升级到支持 <code>last_utc</code> 的固件时，旧 KV 扇区会因结构体长度与 CRC 变化自动初始化为 <code>UNRENTED</code>，之后所有重启或断电均支持续算。</li>
+                <li>断电恢复后当前 UTC 若显示 <code>未同步 / 检查点续算</code>，待连接 App 或 Pogo 充电座校时后会自动对齐真实 UTC 并结算是否到期。</li>
+              </ul>
             </div>
           </div>
 
@@ -2809,8 +2821,23 @@
         setStyleText("lease_agent", s.lease_agent !== null ? String(s.lease_agent) : "--", s.lease_agent !== null ? "" : "val-muted");
         setStyleText("lease_start", formatUtc(s.lease_start), s.lease_start !== null ? "" : "val-muted");
         setStyleText("lease_end", formatUtc(s.lease_end), s.lease_end !== null ? "" : "val-muted");
+        if (s.lease_st === 1 && s.lease_end && s.lease_utc !== null) {
+          const rem = s.lease_end - s.lease_utc;
+          if (rem <= 0) {
+            setStyleText("lease_remain", "已到期 (待结算)", "val-err");
+          } else {
+            const h = Math.floor(rem / 3600);
+            const m = Math.floor((rem % 3600) / 60);
+            const sec = rem % 60;
+            const p = (n) => String(n).padStart(2, "0");
+            const modeTag = s.lease_utc_valid ? "" : " [检查点续算]";
+            setStyleText("lease_remain", `${h}h ${p(m)}m ${p(sec)}s${modeTag}`, s.lease_utc_valid ? "val-ok" : "val-warn");
+          }
+        } else {
+          setStyleText("lease_remain", "--", "val-muted");
+        }
         if (s.lease_utc === null) setStyleText("lease_utc", "--", "val-muted");
-        else setStyleText("lease_utc", `${formatUtc(s.lease_utc)} (${s.lease_utc_valid ? "已同步" : "未同步"})`, s.lease_utc_valid ? "val-ok" : "val-warn");
+        else setStyleText("lease_utc", `${formatUtc(s.lease_utc)} (${s.lease_utc_valid ? "已同步" : "未同步/检查点续算"})`, s.lease_utc_valid ? "val-ok" : "val-warn");
         setStyleText("lease_evt", s.lease_evt !== null ? `事件 #${s.lease_evt} / 已确认 #${s.lease_ack}` : "--", s.lease_evt !== null ? "" : "val-muted");
       }
 
@@ -3067,7 +3094,7 @@
       });
 
       /* Init */
-      const APP_VERSION = "v0.0.4";
+      const APP_VERSION = "v0.0.5";
       checkEnv();
       runDecoder();
       appendConsole("sys", `[${APP_VERSION}] 就绪。点击「连接设备」通过 Web Bluetooth 连接实板 BA-*，或点击「模拟设备」本地演练全部 0xFF30/0xFF12 指令。`);

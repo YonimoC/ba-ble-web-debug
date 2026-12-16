@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.6</title>
+  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.7</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -640,7 +640,7 @@
         <div class="brand">
           <span>BA PowerBank MV1.0</span>
           <span class="brand-tag">Web BLE 0xFF30 / 0xFF12</span>
-          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.6</span>
+          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.7</span>
         </div>
 
         <label class="field-inline">
@@ -1140,7 +1140,8 @@
       const USB_OV_MV = 5600;
       const USB_UV_MV = 4200;
       const POGO_OV_MV = 15100;
-      const LED_OC_MA = 800;
+      const LED_OC_MA = 220;
+      const LED_FAULT_MASK = 0x0040 | 0x0200 | 0x0400;
 
       const APP_STATES = {
         0: ["BOOT", "系统启动中"],
@@ -1166,9 +1167,11 @@
         0x0008: ["USB_UV", "USB 3 次重试欠压锁存（<4.2V，可用 fault clear 清除）"],
         0x0010: ["POGO_OV", "Pogo > 15.1V 过压保护"],
         0x0020: ["POGO_UV", "充电中 Pogo < 9.5V 欠压保护"],
-        0x0040: ["LED_OC", "照明电流 >= 800mA 过流锁存（可用 fault clear 清除）"],
+        0x0040: ["LED_OC", "照明持续过流（滤波电流 >= 220mA 持续 100ms，可用 fault clear 或重设 led ma 清除）"],
         0x0080: ["NFC_BUS", "FSV9510 I2C 探测失败，检查 PA9(/NFC_nRST) 与 PA10/PA11"],
         0x0100: ["BATTERY_ERROR", "BQ4050 PF 永久故障或严重异常"],
+        0x0200: ["LED_OPEN", "照明断路或 ADC 反馈丢失（可用 fault clear 或重设 led ma 清除）"],
+        0x0400: ["LED_SHORT", "照明短路或瞬时大电流（可用 fault clear 或重设 led ma 清除）"],
         0x8000: ["INTERNAL", "内部致命故障"],
       };
 
@@ -1216,7 +1219,7 @@
 
       const CMD_RC_CODES = {
         0: ["OK", "执行成功"],
-        5: ["DENIED", "策略拒绝：请核对 lease==1(RENTED)、chg==0、无 LED_OC/USB_UV 故障"],
+        5: ["DENIED", "策略拒绝：请核对 lease==1(RENTED)、chg==0、无 LED_OC/LED_OPEN/LED_SHORT/USB_UV 故障"],
       };
 
       const DECODER_TABLES = {
@@ -1442,8 +1445,9 @@
       const RE_LEASE = /^Lease\s+st=(\d+)\s+agent=(\d+)\s+start=(\d+)\s+end=(\d+)\s+utc=(\d+)\(v=(\d+)\)\s+evt=(\d+)\s+ack=(\d+)$/;
       const RE_FAULT = /^Fault=0x([0-9A-Fa-f]+)\s+USB=(\d+)\s+LED=(\d+)%\s+PB7=(\d+)$/;
       const RE_FAULT_CLEAR = /^Fault cleared -> 0x([0-9A-Fa-f]+)$/;
-      const RE_LED_STATUS = /^LED\s+target=(\d+)mA\s+meas=(\d+)mA\s+duty=([0-9]+(?:\.[0-9]+)?)%\s+pct=(\d+)%$/;
-      const RE_LED_MA = /^led\(ma=(\d+)\)\s+rc=(\d+)\s+target=(\d+)mA\s+meas=(\d+)mA\s+duty=([0-9]+(?:\.[0-9]+)?)%$/;
+      const RE_LED_STATUS = /^LED\s+target=(\d+)mA\s+meas=(\d+)mA\s+duty=([0-9]+(?:\.[0-9]+)?)%\s+pct=(\d+)%(?:\s+fault=0x([0-9A-Fa-f]+))?$/;
+      const RE_LED_MA = /^led\(ma=(\d+)\)\s+rc=(\d+)\s+target=(\d+)mA\s+meas=(\d+)mA\s+duty=([0-9]+(?:\.[0-9]+)?)%(?:\s+fault=0x([0-9A-Fa-f]+))?$/;
+      const RE_LED_FAULT_LOG = /^\[LED\]\s+FAULT=0x([0-9A-Fa-f]+)\b/;
       const RE_LED = /^led\((\d+)\)\s+rc=(\d+)\s+cur=(\d+)%$/;
       const RE_USB = /^usb\((\d+)\)\s+rc=(\d+)\s+pb9=(\d+)$/;
       const RE_USB_FORCE = /^usb\(force=(\d+)\)\s+pb9=(\d+)\b/;
@@ -1569,7 +1573,19 @@
           st.adc_led_ma = parseInt(m[2], 10);
           st.led_duty_pct = parseFloat(m[3]);
           st.led_pct = parseInt(m[4], 10);
-          return { raw: line, kind: "control", updated: true, hint: "" };
+          if (m[5]) st.fault_mask = parseInt(m[5], 16);
+          const ledFaults = (st.fault_mask || 0) & LED_FAULT_MASK;
+          if (ledFaults) {
+            st.led_target_ma = 0;
+            st.led_pct = 0;
+            st.led_duty_pct = 0.0;
+          }
+          return {
+            raw: line,
+            kind: ledFaults ? "fault" : "control",
+            updated: true,
+            hint: ledFaults ? `照明保护触发: ${formatBitmaskSummary(ledFaults, FAULT_BITS)}` : "",
+          };
         }
         if ((m = RE_LED_MA.exec(s))) {
           const rc = parseInt(m[2], 10);
@@ -1579,7 +1595,30 @@
           st.adc_led_ma = parseInt(m[4], 10);
           st.led_duty_pct = parseFloat(m[5]);
           st.led_pct = Math.min(100, Math.round((targetMa * 100) / 150));
-          return { raw: line, kind: "control", updated: true, hint: rc === 0 ? "" : decodeEnum(rc, CMD_RC_CODES)[1] };
+          if (m[6]) st.fault_mask = parseInt(m[6], 16);
+          const ledFaults = (st.fault_mask || 0) & LED_FAULT_MASK;
+          if (ledFaults) {
+            st.led_target_ma = 0;
+            st.led_pct = 0;
+            st.led_duty_pct = 0.0;
+          }
+          const hint = ledFaults
+            ? `照明保护触发: ${formatBitmaskSummary(ledFaults, FAULT_BITS)}`
+            : (rc === 0 ? "" : decodeEnum(rc, CMD_RC_CODES)[1]);
+          return { raw: line, kind: ledFaults ? "fault" : "control", updated: true, hint };
+        }
+        if ((m = RE_LED_FAULT_LOG.exec(s))) {
+          const ledFault = parseInt(m[1], 16);
+          st.fault_mask = (st.fault_mask || 0) | ledFault;
+          st.led_target_ma = 0;
+          st.led_pct = 0;
+          st.led_duty_pct = 0.0;
+          return {
+            raw: line,
+            kind: "fault",
+            updated: true,
+            hint: `照明保护触发 (${formatBitmaskSummary(ledFault, FAULT_BITS)})，已复位目标档位为 0mA`,
+          };
         }
         if ((m = RE_LED.exec(s))) {
           const rc = parseInt(m[2], 10);
@@ -1670,7 +1709,7 @@
           const w = [];
           if ((st.adc_usb1_mv || 0) > USB_OV_MV || (st.adc_usb2_mv || 0) > USB_OV_MV) w.push("USB 电压超 5600mV");
           if ((st.adc_pogo_mv || 0) > POGO_OV_MV) w.push("Pogo 电压超 15100mV");
-          if ((st.adc_led_ma || 0) >= LED_OC_MA) w.push("LED 电流达到过流阈值 800mA");
+          if ((st.adc_led_ma || 0) >= LED_OC_MA) w.push(`LED 电流达到过流阈值 ${LED_OC_MA}mA`);
           if (w.length) res.push(["ADC 采样", "WARN", w.join("; ")]);
           else res.push(["ADC 采样", "PASS", `rdy=1, pogo=${st.adc_pogo_mv}mV, usb1=${st.adc_usb1_mv}mV, usb2=${st.adc_usb2_mv}mV, led=${st.adc_led_ma}mA`]);
         } else {
@@ -1945,13 +1984,14 @@
           } else if (lower === "led" || lower.startsWith("led ")) {
             const arg = lower.slice(3).trim();
             if (!arg) {
-              out.push(`LED target=${this.led_target_ma}mA meas=${this.led_ma}mA duty=${this.led_duty_pct.toFixed(1)}% pct=${this.led_pct}%`);
+              const fHex = this.fault_mask.toString(16).toUpperCase().padStart(4, "0");
+              out.push(`LED target=${this.led_target_ma}mA meas=${this.led_ma}mA duty=${this.led_duty_pct.toFixed(1)}% pct=${this.led_pct}% fault=0x${fHex}`);
             } else if (arg === "ma" || arg.startsWith("ma ")) {
               const maArg = arg.slice(2).trim();
               if (/^\d+$/.test(maArg) && Number(maArg) <= 150) {
                 const v = Number(maArg);
                 let rc = 0;
-                if (this.lease_state !== 1 || this.charging || (this.fault_mask & 0x0040)) rc = 5;
+                if (this.lease_state !== 1 || this.charging || (this.fault_mask & LED_FAULT_MASK)) rc = 5;
                 else {
                   this.led_target_ma = v;
                   this.led_ma = v;
@@ -1959,12 +1999,13 @@
                   this.led_duty_pct = Number(((v * 19.8) / 100).toFixed(1));
                   if (v > 0) this.pm_lock |= 0x002; else this.pm_lock &= ~0x002;
                 }
-                out.push(`led(ma=${v}) rc=${rc} target=${this.led_target_ma}mA meas=${this.led_ma}mA duty=${this.led_duty_pct.toFixed(1)}%`);
+                const fHex = this.fault_mask.toString(16).toUpperCase().padStart(4, "0");
+                out.push(`led(ma=${v}) rc=${rc} target=${this.led_target_ma}mA meas=${this.led_ma}mA duty=${this.led_duty_pct.toFixed(1)}% fault=0x${fHex}`);
               } else out.push("Usage: led [0-100|ma 0-150]");
             } else if (/^\d+$/.test(arg) && Number(arg) <= 100) {
               const v = Number(arg);
               let rc = 0;
-              if (this.lease_state !== 1 || this.charging || (this.fault_mask & 0x0040)) rc = 5;
+              if (this.lease_state !== 1 || this.charging || (this.fault_mask & LED_FAULT_MASK)) rc = 5;
               else {
                 this.led_pct = v;
                 this.led_target_ma = Math.round((v * 150) / 100);
@@ -2152,6 +2193,7 @@
         cmdHistoryIdx: -1,
         pollTimer: null,
         activeTab: "overview",
+        lastAlertedLedFaultMask: 0,
       };
 
       /* Check Web Bluetooth environment */
@@ -2273,7 +2315,24 @@
           appendConsole(tagMap[parsed.kind] || "log", parsed.raw);
           if (parsed.hint) appendConsole("warn", `  ↳ [解析提示] ${parsed.hint}`);
         }
-        if (dirty) refreshDashboard();
+        if (dirty) {
+          const curLedFaults = (app.state.fault_mask || 0) & LED_FAULT_MASK;
+          if (curLedFaults === 0) {
+            app.lastAlertedLedFaultMask = 0;
+          } else if ((curLedFaults & ~app.lastAlertedLedFaultMask) !== 0) {
+            app.lastAlertedLedFaultMask = curLedFaults;
+            app.state.led_target_ma = 0;
+            app.state.led_pct = 0;
+            app.state.led_duty_pct = 0.0;
+            $("ledRange").value = "0";
+            $("ledNum").value = "0";
+            const summary = formatBitmaskSummary(curLedFaults, FAULT_BITS);
+            setTimeout(() => {
+              alert(`检测到 LED 保护故障：${summary}\n\n目标档位已自动复位显示为 0mA，请检查灯珠/连线后执行 fault clear 或重新下发 led ma <val> 清除锁存。`);
+            }, 0);
+          }
+          refreshDashboard();
+        }
       }
 
       /* Connect / Disconnect */
@@ -2728,10 +2787,12 @@
         const mStr = s.adc_led_ma !== null ? `${s.adc_led_ma}mA` : "--";
         const dStr = s.led_duty_pct !== null ? `${s.led_duty_pct.toFixed(1)}%` : "--";
         const ledRc = s.last_led_rc !== null && s.last_led_rc !== 0 ? ` rc=${s.last_led_rc}(${decodeEnum(s.last_led_rc, CMD_RC_CODES)[0]})` : "";
+        const ledFaults = (s.fault_mask || 0) & LED_FAULT_MASK;
+        const ledFaultTag = ledFaults ? ` [${formatBitmaskSummary(ledFaults, FAULT_BITS)}]` : "";
         setStyleText(
           "ctrl_led",
-          `目标: ${tStr} | 实测: ${mStr} | PWM: ${dStr}${ledRc}`,
-          s.last_led_rc && s.last_led_rc !== 0 ? "val-err" : ((s.led_target_ma || 0) > 0 || (s.led_pct || 0) > 0) ? "val-ok" : ""
+          `目标: ${tStr} | 实测: ${mStr} | PWM: ${dStr}${ledRc}${ledFaultTag}`,
+          ledFaults || (s.last_led_rc && s.last_led_rc !== 0) ? "val-err" : ((s.led_target_ma || 0) > 0 || (s.led_pct || 0) > 0) ? "val-ok" : ""
         );
 
         const usbRc = s.last_usb_rc !== null ? ` rc=${s.last_usb_rc}(${decodeEnum(s.last_usb_rc, CMD_RC_CODES)[0]})` : "";
@@ -3312,7 +3373,7 @@
       });
 
       /* Init */
-      const APP_VERSION = "v0.0.6";
+      const APP_VERSION = "v0.0.7";
       $("otaCloudBaseUrl").value = getInitialFirmwareBaseUrl();
       checkEnv();
       runDecoder();

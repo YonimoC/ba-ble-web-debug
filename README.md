@@ -1,4 +1,4 @@
-# BA PowerBank MV1.0 — Web Bluetooth 远程调试上位机 (`v0.0.7`)
+# BA PowerBank MV1.0 — Web Bluetooth 远程调试上位机 (`v0.0.8`)
 
 零依赖单文件响应式网页调试上位机（`index.html`），基于浏览器原生 **Web Bluetooth API** 与蓝牙串口透传调试服务（`0xFF30`）及 FOTA 固件升级服务（`0xFF12`）交互，同时兼容电脑宽屏与手机竖屏。
 

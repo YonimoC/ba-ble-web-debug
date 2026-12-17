@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.7</title>
+  <title>BA PowerBank MV1.0 — Web Bluetooth 0xFF30 / 0xFF12 远程调试上位机 v0.0.8</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -640,7 +640,7 @@
         <div class="brand">
           <span>BA PowerBank MV1.0</span>
           <span class="brand-tag">Web BLE 0xFF30 / 0xFF12</span>
-          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.7</span>
+          <span id="appVersionBadge" class="brand-tag" style="background:#f1f5f9;color:#475569;">v0.0.8</span>
         </div>
 
         <label class="field-inline">
@@ -1425,6 +1425,7 @@
           adc_ready: null, adc_pogo_mv: null, adc_usb1_mv: null, adc_usb2_mv: null, adc_led_ma: null,
           nfc_type: null, nfc_type_tag: "", nfc_bus_ok: null, nfc_ver: null, nfc_mode: null,
           nfc_rf_on: null, nfc_activated: null, nfc_rx_frames: null, nfc_tx_frames: null, nfc_rf_errors: null,
+          nfc_last_err: null, nfc_last_rx: null,
           pogo_present: null, pogo_voltage_mv: null, pogo_pb7_on: null, pogo_force: null,
           pogo_charging: null, pogo_precharge: null,
           lease_st: null, lease_agent: null, lease_start: null, lease_end: null,
@@ -1439,7 +1440,7 @@
       const RE_BMS_1 = /^BMS\s+ok=(\d+)\s+valid=(\d+)\s+V=(\d+)mV\s+I=(-?\d+)mA\s+T=(-?\d+)\(0\.1C\)\s+SOC=(\d+)%\s+SOH=(\d+)%$/;
       const RE_BMS_2 = /^Cells=\[(\d+),(\d+),(\d+),(\d+)\]\s+Cyc=(\d+)\s+BatSta=0x([0-9A-Fa-f]+)\s+PF=0x([0-9A-Fa-f]+)\s+PackSN=(.*)$/;
       const RE_ADC = /^ADC\s+rdy=(\d+)\s+pogo=(\d+)mV\s+usb1=(\d+)mV\s+usb2=(\d+)mV\s+led=(\d+)mA$/;
-      const RE_NFC = /^NFC\s+type=(\d+)\(([^)]+)\)\s+bus=(\d+)\s+ver=0x([0-9A-Fa-f]+)\s+mode=(\d+)\s+rf=(\d+)\s+act=(\d+)\s+rx=(\d+)\s+tx=(\d+)\s+err=(\d+)$/;
+      const RE_NFC = /^NFC\s+type=(\d+)\(([^)]+)\)\s+bus=(\d+)\s+ver=0x([0-9A-Fa-f]+)\s+mode=(\d+)\s+rf=(\d+)\s+act=(\d+)\s+rx=(\d+)\s+tx=(\d+)\s+err=(\d+)(?:\s+lerr=0x([0-9A-Fa-f]+))?(?:\s+lrx=0x([0-9A-Fa-f]+))?$/;
       const RE_POGO = /^Pogo\s+present=(\d+)\s+V=(\d+)mV\s+PB7=(\d+)(?:\s+force=(\d+))?\s+chg=(\d+)\s+prechg=(\d+)$/;
       const RE_POGO_FORCE = /^pogo\(force=(\d+)\)\s+pb7=(\d+)\b/;
       const RE_LEASE = /^Lease\s+st=(\d+)\s+agent=(\d+)\s+start=(\d+)\s+end=(\d+)\s+utc=(\d+)\(v=(\d+)\)\s+evt=(\d+)\s+ack=(\d+)$/;
@@ -1517,6 +1518,8 @@
           st.nfc_rx_frames = parseInt(m[8], 10);
           st.nfc_tx_frames = parseInt(m[9], 10);
           st.nfc_rf_errors = parseInt(m[10], 10);
+          st.nfc_last_err = m[11] !== undefined ? parseInt(m[11], 16) : null;
+          st.nfc_last_rx = m[12] !== undefined ? parseInt(m[12], 16) : null;
           const hint = st.nfc_bus_ok === 0 || st.nfc_ver === 0x00 || st.nfc_ver === 0xff
             ? "NFC 总线或版本异常，检查 PA9(/NFC_nRST) 与 PA10/PA11 I2C" : "";
           return { raw: line, kind: "nfc", updated: true, hint };
@@ -2897,7 +2900,15 @@
         setStyleText("nfc_mode", s.nfc_mode !== null ? `${s.nfc_mode} (${decodeEnum(s.nfc_mode, NFC_MODES)[0]})` : "--", s.nfc_mode !== null ? "" : "val-muted");
         setStyleText("nfc_rf", s.nfc_rf_on !== null ? `${s.nfc_rf_on ? "开启" : "关闭"} / ${s.nfc_activated ? "已激活" : "未激活"}` : "--", s.nfc_rf_on !== null ? "" : "val-muted");
         setStyleText("nfc_frames", s.nfc_rx_frames !== null ? `RX ${s.nfc_rx_frames} / TX ${s.nfc_tx_frames}` : "--", s.nfc_rx_frames !== null ? "" : "val-muted");
-        setStyleText("nfc_err", s.nfc_rf_errors !== null ? String(s.nfc_rf_errors) : "--", s.nfc_rf_errors === null ? "val-muted" : s.nfc_rf_errors > 0 ? "val-warn" : "val-ok");
+        if (s.nfc_rf_errors === null) {
+          setStyleText("nfc_err", "--", "val-muted");
+        } else {
+          const extra = [];
+          if (s.nfc_last_err !== null) extra.push(`lerr=0x${s.nfc_last_err.toString(16).toUpperCase().padStart(2, "0")}`);
+          if (s.nfc_last_rx !== null) extra.push(`lrx=0x${s.nfc_last_rx.toString(16).toUpperCase().padStart(2, "0")}`);
+          const errText = extra.length ? `${s.nfc_rf_errors} (${extra.join(", ")})` : String(s.nfc_rf_errors);
+          setStyleText("nfc_err", errText, s.nfc_rf_errors > 0 ? "val-warn" : "val-ok");
+        }
 
         /* Lease */
         if (s.lease_st === null) setStyleText("lease_st", "--", "val-muted");
@@ -3373,7 +3384,7 @@
       });
 
       /* Init */
-      const APP_VERSION = "v0.0.7";
+      const APP_VERSION = "v0.0.8";
       $("otaCloudBaseUrl").value = getInitialFirmwareBaseUrl();
       checkEnv();
       runDecoder();
